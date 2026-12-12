@@ -1,0 +1,44 @@
+Universe · 星座图数据与署名
+
+星座图形使用 Stellarium 现代星空的画法。88 个星座共 695 条线段，
+涉及 710 颗不同的 HIP 恒星。连线辅助辨认天球上的图案，不表示
+国际天文学联合会划定的星座边界，也不表示恒星彼此相邻或引力相连。
+恒星坐标取自 HYG 4.1，采用 J2000 日心赤道坐标，未按观测日期修正自行。
+703 颗有星表距离估计，另 7 颗只保留方向。缺失值没有补成假距离。
+
+Credits and licence
+
+The adapted constellations.json and the traditional Chinese star-name dataset
+in src/constellation-names.js are distributed under CC BY-SA 4.0.
+Creative Commons Attribution-ShareAlike 4.0 International
+https://creativecommons.org/licenses/by-sa/4.0/
+
+1. Modern Sky Culture, Stellarium team (data, CC BY-SA 4.0)
+https://github.com/Stellarium/stellarium/tree/daace2add6a1bf886e8ee1934f51e9c69f818d18/skycultures/modern
+NEXUS LAB extracted the 88 modern figures and split each stroke into adjacent
+HIP pairs. Separate strokes stay separate, including the two parts of Serpens.
+No artwork, asterisms or boundaries from Stellarium are included.
+
+2. HYG Database v4.1, David Nash / Astronomy Nexus (CC BY-SA 4.0)
+https://github.com/astronexus/HYG-Database/blob/main/hyg/README.md
+NEXUS LAB matched each line endpoint by HIP and kept HYG x, y, z (parsecs),
+apparent visual magnitude, B−V colour index and proper name (empty if absent).
+The coordinates for 703 stars also occur in the bundled hyg-v41.bin.
+For HIP 5165, 22783, 31216, 33165, 54463, 89341 and 92202 HYG uses the
+100000 pc sentinel for unavailable or dubious parallax. In these seven rows
+the first three fields are a unit direction and a seventh field is null.
+Distances are catalogue estimates with uncertainties, especially for distant stars.
+
+3. Chinese Sky Culture, Stellarium (CC BY-SA 4.0)
+https://github.com/Stellarium/stellarium/tree/7c713e99f4e8fb5d798817662fd671e66fcedf5f/skycultures/chinese
+Karrie Berglund (Digitalis Education Solutions, Inc.), Sun Shuwei and
+Stellarium contributors, drawing on Yi Shitong (1981), Chinese and Western
+Contrast Star Chart and Catalogue 1950.0, and Hong Kong Space Museum maps.
+NEXUS LAB matched traditional Chinese star names by HIP, selected and
+normalized names for display in src/constellation-names.js.
+
+Rebuild constellations.json with Python 3.9+ using the original files
+https://raw.githubusercontent.com/Stellarium/stellarium/daace2add6a1bf886e8ee1934f51e9c69f818d18/skycultures/modern/index.json
+https://raw.githubusercontent.com/astronexus/HYG-Database/main/hyg/CURRENT/hygdata_v41.csv
+python scripts/pack-constellations.py path/to/index.json path/to/hygdata_v41.csv
+SHA-256 7cc113009a1015e9601b445163fc015f06254fb5ca4bcecb0b42e3a11352031e

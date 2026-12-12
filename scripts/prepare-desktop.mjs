@@ -14,10 +14,15 @@ for (const entry of await readdir(source, { recursive: true, withFileTypes: true
 }
 for (const needed of [
   'index.html',
+  'palm.webp',
+  'deep-sky.webp',
+  'model-atlas.webp',
   'vision/hand_landmarker.task',
   'vision/vision_wasm_internal.wasm',
   'vision/vision_wasm_nosimd_internal.wasm',
   'catalog/hyg-v41.bin',
+  'catalog/constellations.json',
+  'catalog/constellations.txt',
   'catalog/exoplanets.json.gz',
   'solar/2k_earth_daymap.jpg',
 ]) {

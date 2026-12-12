@@ -9,6 +9,8 @@ import {
   createZoomMotion,
   createRegionFocus,
   mapPoint,
+  railPosition,
+  railZoom,
   MAX_ZOOM,
   scaleStops,
   zoomAt,
@@ -23,6 +25,32 @@ const sun = new Vector3(SUN_X, 0, 0);
 const standard = fitDistance(GALAXY_RADIUS, 1);
 const initial = new Vector3(0, 16, 22).setLength(standard);
 const close = (a, b, tolerance = 1e-7) => assert(Math.abs(a - b) < tolerance, a + ' ≠ ' + b);
+
+test('连续拖动刻度的倍率和五个快捷位置双向一致，首尾不越界', () => {
+  close(railZoom(-1), 1);
+  close(railZoom(scaleStops.length), MAX_ZOOM);
+  for (const [index, pc] of scaleStops.entries()) close(railZoom(index), zoomAt(pc));
+  for (let i = 0; i <= 400; i++) close(railPosition(railZoom(i / 100)), i / 100);
+});
+
+test('倾斜视角下手指选区仍精确落在屏幕指向位置', () => {
+  const camera = new PerspectiveCamera(38, 1.12, 0.000005, 150);
+  const target = new Vector3();
+  camera.position.set(6.5, 10.6, 22).setLength(standard * 0.76);
+  camera.lookAt(target);
+  camera.rotateZ(-0.37);
+  camera.updateMatrixWorld();
+  for (const [x, y] of [
+    [0.1, 0.9],
+    [0.91, 0.2],
+    [0.48, 0.69],
+    [0.1, 0.06],
+  ]) {
+    const p = mapPoint(camera, target, x, y).project(camera);
+    close(p.x, x * 2 - 1);
+    close(p.y, 1 - y * 2);
+  }
+});
 
 test('未选区的缩放保持当前中心，缩回银河全景回到银心并保留方向', () => {
   for (const pan of [new Vector3(), new Vector3(-1, 1.6, 0.08)]) {

@@ -1,0 +1,156 @@
+#scene #skyDirectory {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  margin: auto;
+  width: min(792px, 95%);
+  height: min(650px, 94%);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 13px 18px;
+  background:
+    linear-gradient(90deg, var(--accent), #1797ae) 18px 0 / 74px 2px no-repeat,
+    radial-gradient(ellipse at 9% 0, #0c334b91, transparent 60%),
+    #040e19fa;
+  border: 1px solid #28869c;
+  border-radius: 6px;
+  box-shadow:
+    0 0 0 200vmax #010611a8,
+    0 12px 64px #000d;
+}
+#skyDirectory .navigator-head small {
+  font-size: 12px;
+  color: #9bc6d8;
+}
+#skyDirectory .navigator-head button,
+#skyDirectory .navigator-foot button {
+  min-width: 34px;
+  min-height: 34px;
+  border: 1px solid #255369;
+  color: #baefff;
+  border-radius: 4px;
+}
+#skyDirectory .system-input {
+  min-height: 40px;
+}
+#skyDirectory .filter-bar button {
+  border: 1px solid transparent;
+  min-height: 34px;
+  font-size: 13px;
+  border-radius: 3px;
+}
+#skyDirectory .filter-bar [aria-pressed='true'] {
+  color: #93faff;
+  border-color: #19778f;
+  background: linear-gradient(105deg, #06425a, #072439);
+}
+#skyDirectory button i {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ffc967;
+  box-shadow: 0 0 7px #ff9a36;
+}
+#skyDirectory .sky-results {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  gap: 8px;
+}
+#skyDirectory .sky-results > button {
+  --chart: #6de2ff;
+  text-align: left;
+  justify-content: flex-start;
+  min-width: 0;
+  padding: 4px 10px;
+  gap: 8px;
+  border: 1px solid #204355;
+  border-radius: 4px;
+  background:
+    radial-gradient(ellipse at 10% 32%, #0e344baf, transparent 62%),
+    linear-gradient(115deg, #081f30, #071423);
+}
+#skyDirectory .sky-results > button[aria-current='true'] {
+  --chart: #36f8ff;
+  border-color: #1cecff;
+  background: linear-gradient(104deg, #064059, #091e32);
+  box-shadow: inset 3px 0 #1cecff;
+}
+#skyDirectory .sky-results > button:is(:hover, :focus-visible, .aimed) {
+  --chart: #ffca65;
+}
+#skyDirectory .sky-results > button i {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+#skyDirectory .sky-results svg {
+  width: 34%;
+  height: 92%;
+  max-height: 74px;
+  color: var(--chart);
+  filter: drop-shadow(0 0 4px #36bfff66);
+}
+#skyDirectory .sky-results circle {
+  fill: white;
+}
+#skyDirectory .sky-results span {
+  min-width: 0;
+}
+#skyDirectory .sky-results b {
+  font-size: 15px;
+  letter-spacing: 0.05em;
+  font-weight: 600;
+}
+#skyDirectory .sky-results small {
+  display: block;
+  margin-top: 4px;
+  font: 500 12px/1.15 var(--mono);
+  color: #a6c4d8;
+}
+#skyDirectory .sky-results > div {
+  display: grid;
+  place-content: center;
+  gap: 12px;
+  grid-area: 1 / 1 / -1 / -1;
+  text-align: center;
+  color: #a6c4d8;
+}
+#skyDirectory .sky-results > div button {
+  min-height: 36px;
+  color: var(--accent);
+  border: 1px solid #266978;
+  padding: 0 12px;
+  border-radius: 4px;
+}
+#skyDirectory .navigator-foot output {
+  color: #c6dfeb;
+}
+@container (max-height: 510px) {
+  #scene #skyDirectory {
+    gap: 6px;
+    padding: 7px 12px;
+  }
+}
+@container (max-width: 500px) {
+  #scene #skyDirectory {
+    padding-inline: 8px;
+  }
+  #skyDirectory .filter-bar button {
+    flex: auto;
+    font-size: 11px;
+    gap: 4px;
+  }
+  #skyDirectory .sky-results > button {
+    gap: 4px;
+    padding: 3px 5px;
+  }
+  #skyDirectory .sky-results b {
+    font-size: 13px;
+  }
+  #skyDirectory .sky-results small {
+    font-size: 10px;
+  }
+}

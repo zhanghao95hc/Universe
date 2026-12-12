@@ -69,20 +69,41 @@ function drawLandmarks(ctx, video, hand) {
   }
   ctx.clearRect(0, 0, w, h);
   if (!hand) return;
-  ctx.strokeStyle = '#38efff';
-  ctx.lineWidth = w / 225;
+  const unit = w / 640;
+  ctx.save();
+  ctx.lineJoin = ctx.lineCap = 'round';
+  // The palm is a faint filled outline. The dark under-stroke keeps the
+  // skeleton legible against bright rooms as well as dark backgrounds.
+  ctx.fillStyle = '#17e8ff24';
+  ctx.beginPath();
+  for (const i of [0, 1, 5, 9, 13, 17]) ctx.lineTo(hand[i].x * w, hand[i].y * h);
+  ctx.fill();
   ctx.beginPath();
   for (const [a, b] of edges) {
     ctx.moveTo(hand[a].x * w, hand[a].y * h);
     ctx.lineTo(hand[b].x * w, hand[b].y * h);
   }
+  ctx.strokeStyle = '#001f3bb0';
+  ctx.lineWidth = 6 * unit;
   ctx.stroke();
+  ctx.strokeStyle = '#33f4ff';
+  ctx.lineWidth = 2.8 * unit;
+  ctx.stroke();
+  ctx.strokeStyle = '#033347';
+  ctx.lineWidth = 1.7 * unit;
   for (const [i, p] of hand.entries()) {
-    ctx.fillStyle = i === 8 ? '#ffb350' : '#d4ffff';
+    ctx.fillStyle = i === 8 ? '#ffc364' : '#d4ffff';
     ctx.beginPath();
-    ctx.arc(p.x * w, p.y * h, i === 8 ? w / 75 : w / 165, 0, 2 * Math.PI);
+    ctx.arc(p.x * w, p.y * h, (i === 8 ? 8 : 4.5) * unit, 0, 2 * Math.PI);
     ctx.fill();
+    ctx.stroke();
   }
+  ctx.beginPath();
+  ctx.arc(hand[8].x * w, hand[8].y * h, 15 * unit, 0, 2 * Math.PI);
+  ctx.strokeStyle = '#ffd887';
+  ctx.lineWidth = 2.5 * unit;
+  ctx.stroke();
+  ctx.restore();
 }
 
 const release = (stream) => stream?.getTracks().forEach((track) => track.stop());

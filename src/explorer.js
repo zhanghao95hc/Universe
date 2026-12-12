@@ -1,7 +1,7 @@
 import { $ } from './ui.js';
 import { fmt, lightYears, shortName, metric, parsecsToScene } from './exo-atlas.js';
 import { SUN_X } from './stellar-data.js';
-import { scaleStops, zoomAt, scaleFraction, FIELD_PC, GALAXY_RADIUS } from './galactic-zoom.js';
+import { scaleStops, zoomAt, railPosition, railZoom, FIELD_PC, GALAXY_RADIUS } from './galactic-zoom.js';
 import { armAngle } from './galaxy.js';
 import { showFacts } from './exo-facts.js';
 import './explorer.css';
@@ -213,15 +213,16 @@ export function createExplorer({ activate, seekZoom, cancelAim }) {
     update(view);
   }
   let previousStop = -1;
-  const stops = scaleStops.map((pc) => scaleFraction(zoomAt(pc)));
+  const rail = $('zoomRail');
+  rail.max = scaleStops.length - 1;
+  rail.oninput = () => seekZoom(railZoom(rail.valueAsNumber), false);
   function scale(zoom, center, visibleCount) {
     locate(center, zoom);
-    const progress = scaleFraction(zoom);
-    // Match the actual knob to the equally spaced, logarithmic stop labels.
-    let i = 0;
-    while (i < stops.length - 2 && progress > stops[i + 1]) i++;
-    const at = i + (progress - stops[i]) / (stops[i + 1] - stops[i]);
-    distances.style.setProperty('--at', ((at * 100) / (stops.length - 1)).toFixed(3) + '%');
+    const at = railPosition(zoom);
+    if (!rail.matches(':active') && Math.abs(rail.valueAsNumber - at) > 0.005) rail.value = at;
+    const radius = zoom < 1.001 ? '银河全景' : '半径约 ' + fmt(Math.round(FIELD_PC / zoom)) + ' pc';
+    if (rail.ariaValueText !== radius) rail.ariaValueText = radius;
+    distances.style.setProperty('--at', ((at * 100) / (scaleStops.length - 1)).toFixed(3) + '%');
     const step = Math.round(at);
     if (step !== previousStop) {
       previousStop = step;
@@ -276,14 +277,15 @@ export function createExplorer({ activate, seekZoom, cancelAim }) {
     browse.hidden = !map || !data;
     dock.hidden = !data || !!next.focus || next.mode !== 'catalog';
     distances.hidden = !data || next.mode !== 'overview';
-    $('systemsLink').hidden = next.isModel || next.mode === 'solar';
+    $('systemsLink').hidden = !map;
+    $('skyEntry').hidden = next.mode !== 'overview';
     previousStop = -1;
     $('systemHover').hidden = true;
     mark(null);
   }
   function pick(x, y) {
     const scene = $('scene').getBoundingClientRect();
-    const elements = isOpen() ? [panel] : [dock, browse, distances];
+    const elements = isOpen() ? [panel] : [dock, browse, distances, $('skyEntry')];
     for (const el of elements) {
       if (el.hidden) continue;
       for (const b of el.matches('button') ? [el] : el.querySelectorAll('button:not(:disabled)')) {

@@ -25,9 +25,26 @@ import { createExplorer, describeWorld } from './explorer.js';
 
 const zero = new T.Vector3();
 const sunPosition = new T.Vector3(SUN_X, 0, 0);
+// Roll the camera, never the catalogue. Projection, picking and exported frames
+// all use the same orientation, including the approach to a planetary system.
+const discRoll = -0.37;
+const overviewDistance = (aspect) =>
+  fitDistance(GALAXY_RADIUS, aspect) * T.MathUtils.clamp(0.87 / aspect, 0.65, 0.86);
+
+class StudioCamera extends T.PerspectiveCamera {
+  roll = 0;
+
+  // OrbitControls also calls lookAt from pointer and touch handlers between
+  // frames. Keep the actual camera rolled then too, so picking never jumps.
+  lookAt(...args) {
+    super.lookAt(...args);
+    if (this.roll) this.rotateZ(this.roll);
+  }
+}
 const headings = {
   overview: ['MILKY WAY', '银河系', '银盘与旋臂为结构示意'],
   catalog: ['HYG 4.1', '近邻星表', '距太阳 1,000 秒差距以内'],
+  sky: ['CONSTELLATIONS', '星座', '地球视角 · J2000'],
   solar: ['SOLAR SYSTEM', '太阳系', '轨道间距已压缩，天体大小经放大'],
   reactor: ['FUSION CORE', '聚变核心', '概念模型'],
   satellite: ['ORBITAL SATELLITE', '轨道卫星', '结构示意'],
@@ -43,8 +60,9 @@ export function createStudio({ onView, report, notify, cancelAim }) {
   host.prepend(canvas);
   canvas.setAttribute('aria-label', '三维模型，可拖动旋转、滚轮缩放和右键平移');
   const scene = new T.Scene(),
-    eye = new T.PerspectiveCamera(38, 1, 0.003, 150);
-  scene.background = new T.Color('#030814');
+    eye = new StudioCamera(38, 1, 0.003, 150);
+  const night = new T.Color('#020410');
+  scene.background = night;
   const orbit = new OrbitControls(eye, canvas);
   orbit.enableDamping = true;
   orbit.dampingFactor = 0.11;
@@ -55,6 +73,16 @@ export function createStudio({ onView, report, notify, cancelAim }) {
   orbit.zoomToCursor = false;
   const bg = backgroundStars();
   scene.add(bg);
+  // A distant illustrative sky, behind both the interactive disk and the
+  // stars. A WebGL background keeps it in the exported PNG as well.
+  const skyMap = new T.TextureLoader().load('/deep-sky.webp', () => {
+    if (!destroyed) invalidate();
+  });
+  skyMap.colorSpace = T.SRGBColorSpace;
+  function setSky(strength) {
+    scene.background = model ? null : strength && skyMap.image ? skyMap : night;
+    scene.backgroundIntensity = strength * strength;
+  }
   const targets = createTargets(activate);
   const explorer = createExplorer({ activate, seekZoom, cancelAim });
   const motion = createZoomMotion();
@@ -82,6 +110,11 @@ export function createStudio({ onView, report, notify, cancelAim }) {
   let previousMap = null,
     localName = '',
     date = null;
+  let sky,
+    skyRequest,
+    skyOrigin,
+    starBuffer,
+    skyPending = false;
   const ray = new T.Raycaster(),
     cursor = new T.Vector2(),
     offset = new T.Vector3();
@@ -148,7 +181,9 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     let center = zero.clone(),
       dir = new T.Vector3(0, 16, 22),
       radius = GALAXY_RADIUS;
-    if (mode === 'catalog') {
+    if (mode === 'overview') {
+      dir.set(6.5, 10.6, 22);
+    } else if (mode === 'catalog') {
       center.copy(focus?.position || galaxy.sunPosition);
       radius = focus ? Math.max(0.004, Math.min(0.072, focus.dist * 0.00045)) : 0.52;
       if (focus) dir.copy(eye.position).sub(orbit.target).normalize();
@@ -174,7 +209,8 @@ export function createStudio({ onView, report, notify, cancelAim }) {
         local: 2.35 + 1.3 * f,
       }[mode];
     }
-    const distance = fitDistance(radius, eye.aspect);
+    const distance =
+      mode === 'overview' ? overviewDistance(eye.aspect) : fitDistance(radius, eye.aspect);
     return { center, position: dir.setLength(distance).add(center), distance };
   }
   function resetMomentum() {
@@ -242,6 +278,40 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     limits();
     moveTo(p, smooth);
   }
+  // Defer the second camera and its star field until the first visit. Keep
+  // the current scene interactive if either the local JS or JSON is missing.
+  async function openSky() {
+    skyPending = true;
+    if (skyRequest) return;
+    try {
+      skyRequest = import('./sky.js').then(({ loadSky }) =>
+        loadSky({ canvas, renderer, texture: skyMap, cancelAim, invalidate, activate, report }),
+      );
+      sky = await skyRequest;
+      if (destroyed) return sky.dispose();
+      if (starBuffer) sky.load(starBuffer);
+      starBuffer = null;
+      if (atlas) sky.link(atlas.all);
+      if (skyPending) setView('sky');
+    } catch (error) {
+      sky?.dispose();
+      sky = null;
+      if (skyPending && !destroyed) notify('星座数据读取失败，请重新选择星座');
+      console.warn(error);
+    } finally {
+      skyRequest = null;
+    }
+  }
+  function mapSnapshot() {
+    return {
+      mode,
+      position: eye.position.clone(),
+      target: orbit.target.clone(),
+      focus,
+      standard,
+      anchorId: field.anchorId,
+    };
+  }
   function setView(
     next,
     detail = null,
@@ -250,7 +320,11 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     imported = null,
     prepared = null,
   ) {
+    if (next === 'sky' && !sky) return openSky();
+    skyPending = false;
     endPassage();
+    if (next === 'sky' && isMap()) skyOrigin = mapSnapshot();
+    if (mode === 'sky') sky.leave();
     clearRegion();
     motion.stop(1);
     const oldMode = mode;
@@ -258,6 +332,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     if (changed) $('wireframe').checked = false;
     focus = detail;
     mode = next;
+    eye.roll = mode === 'overview' ? discRoll : 0;
     system = destination;
     date = null;
     priorStar = null;
@@ -265,9 +340,15 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     locked = false;
     assembly = null;
     fraction = 0;
-    disposeMode((isMap() || mode === 'solar') && catalogState !== 'error');
+    disposeMode((isMap() || mode === 'solar' || mode === 'sky') && catalogState !== 'error');
     if (isMap() && !galaxy) {
-      galaxy = createGalaxy({ onCatalog: catalogChange });
+      galaxy = createGalaxy({
+        onCatalog: catalogChange,
+        onStars(buffer) {
+          if (!sky) starBuffer = buffer;
+          else sky.load(buffer);
+        },
+      });
       scene.add(galaxy.group);
       // Include the initially hidden detail shaders before the first pinch.
       renderer.compile(galaxy.group, eye, scene);
@@ -277,17 +358,23 @@ export function createStudio({ onView, report, notify, cancelAim }) {
       solar =
         prepared || (system ? createExoSystem(system) : createSolarSystem({ onChange: invalidate }));
       scene.add(solar.group);
-    } else if (!isMap()) {
+    } else if (!isMap() && mode !== 'sky') {
       model = imported || createModel(next);
       scene.add(model.group);
       model.wireframe($('wireframe').checked);
     }
     if (changed || model) $('explode').value = '0';
     if (model) model.explode(0);
-    scene.background = model ? null : new T.Color('#030814');
     host.dataset.view = mode;
     bg.visible = mode !== 'catalog' && !model;
     present();
+    if (mode === 'sky') {
+      flight = resetArc = null;
+      resetMomentum();
+      orbit.enabled = false;
+      sky.enter(w, h, oldMode === 'catalog' ? skyOrigin?.focus : null);
+      return;
+    }
     frame(smooth);
   }
   function present() {
@@ -349,13 +436,17 @@ export function createStudio({ onView, report, notify, cancelAim }) {
       }
     }
     const back = $('back');
-    back.hidden = !focus && mode !== 'solar' && mode !== 'catalog';
+    back.hidden = !focus && mode !== 'solar' && mode !== 'catalog' && mode !== 'sky';
     back.querySelector('span').textContent =
-      focus && system
-        ? '返回系统全景'
-        : !focus && mode === 'solar' && returnTo === 'overview'
-          ? '返回星图'
-          : '返回' + headings[focus ? mode : mode === 'solar' ? returnTo : 'overview'][1];
+      mode === 'sky'
+        ? skyOrigin?.mode === 'catalog'
+          ? '返回近邻星表'
+          : '返回星图'
+        : focus && system
+          ? '返回系统全景'
+          : !focus && mode === 'solar' && returnTo === 'overview'
+            ? '返回星图'
+            : '返回' + headings[focus ? mode : mode === 'solar' ? returnTo : 'overview'][1];
     const objects = [];
     if (isMap() && !focus) {
       objects.push({
@@ -429,9 +520,25 @@ export function createStudio({ onView, report, notify, cancelAim }) {
       back();
       return;
     }
+    if (id === 'sky:enter') {
+      $('autoRotate').checked = false;
+      $('labels').checked = true;
+      setView('sky');
+      return;
+    }
+    if (mode === 'sky' && (id.startsWith('sky:') || id.startsWith('hip:'))) {
+      sky.action(id, hand);
+      return;
+    }
     if (explorer.action(id, hand)) return;
     const destination =
       atlas?.hosts.get(id) || (mode === 'catalog' && atlas?.aliasesByStar.get(id)) || null;
+    if (mode === 'sky' && (destination || id === 'solar')) {
+      returnTo = 'sky';
+      previousMap = null;
+      setView('solar', null, false, destination);
+      return;
+    }
     if ((isMap() || solar) && (id === 'solar' || destination)) {
       explorer.close();
       const origin = destination ? destination.position : sunPosition;
@@ -441,12 +548,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
         // Don't stage a fly-through from an unrelated part of the disk.
         const screen = origin && projected.copy(origin).project(eye);
         previousMap = {
-          mode,
-          position: eye.position.clone(),
-          target: orbit.target.clone(),
-          focus,
-          standard,
-          anchorId: field.anchorId,
+          ...mapSnapshot(),
           direct:
             mode === 'overview' &&
             (!screen || Math.max(Math.abs(screen.x), Math.abs(screen.y), Math.abs(screen.z)) > 1),
@@ -483,6 +585,13 @@ export function createStudio({ onView, report, notify, cancelAim }) {
   }
   function back() {
     if (passage) return;
+    if (mode === 'sky') {
+      if (sky.isOpen()) return sky.close();
+      const origin = skyOrigin;
+      skyOrigin = null;
+      restoreMap(origin, origin?.mode || 'overview');
+      return;
+    }
     if (explorer.isOpen()) return explorer.close();
     if (focus) {
       focus = null;
@@ -515,10 +624,9 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     }
     restoreMap();
   }
-  function restoreMap() {
-    const saved = previousMap;
-    setView(returnTo, saved?.focus);
-    if (saved?.mode === returnTo) {
+  function restoreMap(saved = previousMap, destination = returnTo) {
+    setView(destination, saved?.focus);
+    if (saved?.mode === destination) {
       const position = saved.position
         .clone()
         .sub(saved.target)
@@ -533,6 +641,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     previousMap = null;
   }
   function reset() {
+    if (mode === 'sky') return sky.reset();
     clearRegion();
     if (passage) {
       endPassage();
@@ -577,6 +686,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     renderer.setSize(w, h, false);
     eye.aspect = w / h;
     eye.updateProjectionMatrix();
+    if (mode === 'sky') return sky.resize(w, h);
     if (!flight && !passage && (galaxy || solar || model)) {
       standard = pose().distance;
       limits();
@@ -636,17 +746,25 @@ export function createStudio({ onView, report, notify, cancelAim }) {
       'translate3d(' + ((1 + p.x) * w) / 2 + 'px,' + ((1 - p.y) * h) / 2 + 'px,0)';
     reticle.classList.toggle('fixed', !pending);
   }
-  function seekZoom(value) {
+  function seekZoom(value, preset = true) {
     if (mode !== 'overview' || flight || passage) return;
     if (value === 1) clearRegion();
     else lockRegion();
     clearMapAim();
     resetArc = null;
-    motion.seek(value, true);
+    motion.seek(value, preset);
     invalidate();
   }
   // Wheel and trackpad events over labels should work exactly as on the canvas.
   function wheel(e) {
+    if (mode === 'sky') {
+      if (sky.isOpen()) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 100 : 1;
+      sky.zoom(Math.exp(T.MathUtils.clamp(e.deltaY * unit * 0.0018, -0.75, 0.75)));
+      return;
+    }
     if (mode !== 'overview' || explorer.isOpen() || e.target.closest('#navigator')) return;
     e.preventDefault();
     e.stopPropagation();
@@ -718,7 +836,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     resetArc = flight = null;
     clearMapAim();
     const map = previousMap;
-    const scale = fitDistance(GALAXY_RADIUS, eye.aspect) / map.standard;
+    const scale = overviewDistance(eye.aspect) / map.standard;
     const position = map.position.clone().sub(map.target).multiplyScalar(scale).add(map.target);
     passage = {
       asset,
@@ -750,6 +868,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     if (!passage) return;
     const { asset } = passage;
     passage = null;
+    eye.roll = mode === 'overview' ? discRoll : 0;
     asset.group.position.setScalar(0);
     asset.group.scale.setScalar(1);
     asset.group.visible = true;
@@ -768,7 +887,9 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     const { opacity, size, distance } = approachPose(p, p.origin, fraction, orbit.target, eye.position);
     eye.near = distance * 0.002;
     eye.updateProjectionMatrix();
+    eye.roll = discRoll * opacity;
     eye.lookAt(orbit.target);
+    setSky(T.MathUtils.lerp(0.36, skyOpacity(p.zoom), opacity));
     eye.updateMatrixWorld();
     const group = p.asset.group;
     group.visible = size > 0.001;
@@ -789,6 +910,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     return 1 - 0.84 * T.MathUtils.smoothstep(Math.log2(zoom), 1, 5);
   }
   function zoom(factor) {
+    if (mode === 'sky') return sky.zoom(factor);
     if (flight || passage) return;
     if (mode === 'overview') {
       if (factor < 1) lockRegion();
@@ -806,6 +928,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     invalidate();
   }
   function transform(type, dx, dy) {
+    if (mode === 'sky') return sky.transform(type, dx, dy);
     if (flight || passage) return;
     if (mode === 'overview' && type === 'pinch') lockRegion();
     if (!dx && !dy) return;
@@ -828,6 +951,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
   }
   function pick(x, y, hand = false) {
     if (flight || passage) return null;
+    if (mode === 'sky' && sky.isOpen()) return sky.pick(x * w, y * h, hand);
     if (hand) {
       const control = explorer.pick(x * w, y * h);
       if (control || explorer.isOpen()) return control;
@@ -843,6 +967,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
         return { id: el.id, name: el.textContent };
       }
     }
+    if (mode === 'sky') return sky.pick(x * w, y * h, hand);
     if (model) {
       ray.setFromCamera(cursor.set(2 * x - 1, 1 - 2 * y), eye);
       return ray.intersectObjects(model.parts, false)[0]?.object || null;
@@ -879,6 +1004,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
   function mark(item, progress = 0) {
     locked = !!item && !item.isMesh;
     explorer.mark(item, progress);
+    if (mode === 'sky') sky.mark(item);
     priorStar = item?.host ? item : null;
     const reticle = $('hostReticle');
     reticle.hidden = !priorStar || !!priorStar.el;
@@ -948,6 +1074,11 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     const aiming =
       locked || targets.hovered() || explorer.isOpen() || !!document.querySelector('dialog[open]');
     const moving = solar && $('playing').checked && !aiming && !focus && !flight;
+    if (mode === 'sky') {
+      sky.render(delta, dirty, $('autoRotate').checked && !aiming);
+      dirty = false;
+      return;
+    }
     if (flight) {
       const f = flight,
         t = Math.min(1, (now - f.start) / 700),
@@ -1001,6 +1132,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
       });
     bg.position.copy(eye.position);
     bg.material.opacity = overview ? skyOpacity(magnification) : 1;
+    setSky(overview ? skyOpacity(magnification) : solar ? 0.36 : 0);
     if (overview) {
       field.zoom = Math.max(1, magnification);
       field.pc = FIELD_PC / field.zoom;
@@ -1017,14 +1149,15 @@ export function createStudio({ onView, report, notify, cancelAim }) {
   function save() {
     const background = scene.background;
     if (!background) scene.background = new T.Color('#091824');
-    renderer.render(scene, eye);
+    if (mode === 'sky') sky.render(0, true, false);
+    else renderer.render(scene, eye);
     scene.background = background;
     invalidate();
     canvas.toBlob((blob) => {
       if (!blob) return notify('保存失败，请重试');
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = 'NEXUS-' + itemTitle() + '.png';
+      a.download = 'NEXUS-' + (mode === 'sky' ? sky.name : itemTitle()) + '.png';
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 5000);
       notify('已导出三维画面');
@@ -1055,6 +1188,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
       const data = await loadExoplanets();
       if (destroyed) return;
       atlas = buildAtlas(data);
+      sky?.link(atlas.all);
       starLayer = createHostLayer(atlas);
       field.ranked = starLayer.ranked;
       starLayer.points.visible = false;
@@ -1104,13 +1238,14 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     refresh,
     save,
     canvas,
-    isFlying: () => !!flight || !!passage,
+    isFlying: () => !!flight || !!passage || (mode === 'sky' && sky.flying),
     bodies: () => solar?.bodies || [],
     dispose() {
       destroyed = true;
       host.removeEventListener('wheel', wheel, true);
       endPassage();
       explorer.dispose();
+      sky?.dispose();
       starLayer?.dispose();
       observer.disconnect();
       renderer.setAnimationLoop(null);
@@ -1118,6 +1253,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
       disposeMode();
       bg.geometry.dispose();
       bg.material.dispose();
+      skyMap.dispose();
       renderer.dispose();
       canvas.remove();
     },

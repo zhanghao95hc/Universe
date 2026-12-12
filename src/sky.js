@@ -1,0 +1,492 @@
+import * as T from 'three';
+import { $ } from './ui.js';
+import {
+  skyData,
+  linkSystems,
+  lightDistance,
+  skyPose,
+  placeSkyCamera,
+  interpolateSky,
+} from './sky-data.js';
+import { createSkyScene } from './sky-scene.js';
+import { createSkyDirectory } from './sky-directory.js';
+
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const v = new T.Vector3();
+const clamp = T.MathUtils.clamp;
+const angle = T.MathUtils.degToRad;
+const isOpen = () => !$('skyDirectory').hidden;
+const labelOf = (s) => (solar(s) ? '进入太阳系' : s.host ? s.name + ' · 进入行星系统' : s.name);
+const solar = (s) => s.hip === 0;
+const distance = (s) => (solar(s) ? '日心原点' : lightDistance(s.dist));
+
+export async function loadSky(options) {
+  const response = await fetch('/catalog/constellations.json');
+  if (!response.ok) throw new Error('星座目录加载失败');
+  return createSky(skyData(await response.json()), options);
+}
+
+function createSky(data, { canvas, renderer, texture, cancelAim, invalidate, activate, report }) {
+  const { stars, patterns } = data;
+  const camera = new T.PerspectiveCamera(42, 1, 0.001, 9000);
+  const model = createSkyScene(data, texture);
+  const panel = $('skyDirectory'),
+    dock = $('skyDock'),
+    labels = $('skyLabels'),
+    card = $('skyStar');
+  let current = patterns[0],
+    depth = false,
+    pose,
+    resetPose,
+    flight,
+    drag,
+    active = false,
+    pinned = null,
+    hover = null;
+  let width = 1,
+    height = 1,
+    items = [];
+  const nearby = patterns.map((pattern) => {
+    const el = document.createElement('button');
+    el.className = 'sky-neighbour';
+    el.dataset.aim = 'sky:near:' + pattern.id;
+    el.textContent = pattern.name;
+    el.hidden = true;
+    el.onclick = (e) => {
+      if (!moved(e)) show(pattern);
+    };
+    return { pattern, el };
+  });
+  const directory = createSkyDirectory({
+    patterns,
+    choose(id, match) {
+      const p = patterns.find((p) => p.id === id);
+      show(p, match && match.dist == null ? false : depth);
+      pinned = match;
+    },
+    close,
+  });
+  function close() {
+    if (!isOpen()) return;
+    directory.hide();
+    cancelAim();
+    $('skyList').focus({ preventScroll: true });
+    report();
+    invalidate();
+  }
+  function open(hand = false) {
+    if (isOpen()) return close();
+    cancelAim();
+    drag = null;
+    directory.open(hand, current.id);
+  }
+  function setTitle() {
+    $('sceneTitle').textContent = current.name;
+    $('eyebrow').textContent = current.latin.toUpperCase();
+    const unknown = current.members.filter((s) => s.dist == null).length;
+    const extras = depth ? (unknown ? ' · ' + unknown + ' 颗距离未知，已隐藏' : '') : '';
+    const host = current.members.some((s) => s.host) ? ' · 金环可进入行星系统' : '';
+    $('subtitle').textContent = (depth ? '三维纵深 · 虚线指向太阳' : '地球视角 · J2000') + extras + host;
+    $('skyDepth').setAttribute('aria-pressed', String(depth));
+    $('skyEarth').setAttribute('aria-pressed', String(!depth));
+  }
+  function select() {
+    labels.replaceChildren();
+    if (!depth) labels.append(...nearby.map((n) => n.el));
+    const members = model.select(current, depth);
+    items = members.map((s) => {
+      const el = document.createElement('button');
+      el.className = 'sky-target';
+      el.dataset.hip = s.hip;
+      el.setAttribute('aria-label', labelOf(s));
+      const span = document.createElement('span');
+      span.textContent = s.name;
+      const secondary = document.createElement('small');
+      secondary.textContent = depth && !solar(s) ? distance(s) : '';
+      span.append(secondary);
+      el.append(span);
+      const item = { id: 'hip:' + s.hip, name: labelOf(s), star: s, el, span, visible: false };
+      el.onclick = (e) => {
+        if (!moved(e)) activate(item.id);
+      };
+      el.onpointerenter = () => mark(item);
+      el.onpointerleave = () => mark(null);
+      el.onfocus = () => mark(item);
+      el.onblur = () => mark(null);
+      labels.append(el);
+      return item;
+    });
+  }
+  function show(pattern, mode = depth, smooth = true) {
+    const fit = pattern === current && mode !== depth && pose === resetPose ? current : null;
+    close();
+    cancelAim();
+    pinned = hover = drag = null;
+    current = pattern;
+    depth = mode;
+    setTitle();
+    select();
+    resetPose = skyPose(current, depth, width / height);
+    flight = pose && smooth && !reduced.matches ? { from: pose, elapsed: 0, fit } : null;
+    if (!flight) pose = resetPose;
+    else labels.hidden = true;
+    report();
+    invalidate();
+  }
+  function resize(w, h) {
+    if (w === width && h === height) return;
+    width = w;
+    height = h;
+    camera.aspect = w / h;
+    if (!pose) return;
+    const frameBeforeResize = pose === resetPose || !!flight;
+    resetPose = skyPose(current, depth, camera.aspect);
+    if (frameBeforeResize) pose = resetPose;
+    flight = null;
+    invalidate();
+  }
+  function enter(w, h, fromStar) {
+    active = true;
+    resize(w, h);
+    const p = fromStar && patterns.find((p) => p.members.some((s) => s.proper === fromStar.id));
+    if (p) {
+      show(p, false, false);
+      pinned = p.members.find((s) => s.proper === fromStar.id);
+    } else if (!pose) show(current, depth, false);
+    else setTitle();
+    $('skyUI').hidden = false;
+    invalidate();
+  }
+  function leave() {
+    directory.hide();
+    $('skyUI').hidden = true;
+    mark(null);
+    drag = null;
+    active = false;
+    canvas.style.cursor = 'grab';
+  }
+  function updateCard() {
+    const s = hover?.star || pinned;
+    card.hidden = !s || !!flight;
+    if (!s) return;
+    card.querySelector('b').textContent =
+      s.name + (s.proper && s.proper !== s.name ? ' · ' + s.proper : '');
+    card.querySelector('span').textContent = solar(s)
+      ? '太阳系的中心 · 三维坐标原点'
+      : 'HIP ' +
+        s.hip +
+        '　' +
+        distance(s) +
+        '　视星等 ' +
+        s.mag.toFixed(2) +
+        (s.host ? '　' + s.host.planets.length + ' 颗行星' : '');
+    card.querySelector('button').hidden = !pinned;
+  }
+  function mark(hit) {
+    const next = hit?.star ? hit : null;
+    if (next === hover) return;
+    hover?.el.classList.remove('aimed');
+    hover = next;
+    hover?.el.classList.add('aimed');
+    updateCard();
+    invalidate();
+  }
+  function action(id, hand) {
+    if (id.startsWith('hip:')) {
+      const s = items.find((i) => i.id === id)?.star;
+      if (s && solar(s)) activate('solar', hand);
+      else if (s?.host) activate(s.host.id, hand);
+      else if (s) {
+        pinned = pinned === s ? null : s;
+        updateCard();
+        invalidate();
+      }
+    } else if (id.startsWith('sky:near:')) show(patterns.find((p) => p.id === id.slice(9)));
+    else if (id === 'sky:list') open(hand);
+    else if (id === 'sky:unpin') {
+      pinned = null;
+      updateCard();
+      invalidate();
+    } else if (id === 'sky:left' || id === 'sky:right') {
+      const i = patterns.indexOf(current) + (id === 'sky:right' ? 1 : -1);
+      show(patterns[(i + patterns.length) % patterns.length]);
+    } else if (id === 'sky:depth' || id === 'sky:earth') show(current, id === 'sky:depth');
+    else if (id.startsWith('sky:') && isOpen()) panel.querySelector('[data-aim="' + id + '"]')?.click();
+  }
+  dock.onclick = card.onclick = (e) => {
+    const button = e.target.closest('[data-aim]');
+    if (button) action(button.dataset.aim);
+  };
+  $('skyLink').onclick = () => open();
+  function pick(x, y, hand) {
+    if (hand) {
+      const rect = canvas.getBoundingClientRect();
+      for (const root of isOpen() ? [panel] : [dock, card, labels]) {
+        if (root.hidden) continue;
+        for (const button of root.querySelectorAll('button[data-aim]:enabled:not([hidden])')) {
+          const box = button.getBoundingClientRect();
+          if (
+            box.width &&
+            x + rect.left >= box.left - 1 &&
+            x + rect.left <= box.right + 1 &&
+            y + rect.top >= box.top - 3 &&
+            y + rect.top <= box.bottom + 3
+          )
+            return {
+              id: button.dataset.aim,
+              button,
+              name: button.getAttribute('aria-label') || button.innerText,
+            };
+        }
+      }
+    }
+    if (flight || isOpen()) return null;
+    let best = null,
+      min = hand ? 30 : 13;
+    for (const item of items) {
+      if (!item.visible) continue;
+      const d = Math.hypot(x - item.x, y - item.y);
+      if (d < min) {
+        best = item;
+        min = d;
+      }
+      if (
+        item.box &&
+        Math.abs(x - item.box.cx) < item.box.width / 2 &&
+        Math.abs(y - item.box.cy) < item.box.height / 2
+      )
+        return item;
+    }
+    return best;
+  }
+  function place() {
+    labels.hidden = !!flight;
+    if (flight) return;
+    const names = $('labels').checked;
+    const shownNearby = new Set();
+    function hideUnused() {
+      for (const { el } of nearby) if (!el.hidden && !shownNearby.has(el)) el.hidden = true;
+    }
+    const placed = [];
+    const blocked = (x, y, w, h) =>
+      placed.some(
+        (r) => Math.abs(r.cx - x) < (r.width + w) / 2 + 5 && Math.abs(r.cy - y) < (r.height + h) / 2 + 4,
+      );
+    for (const i of items) {
+      v.copy(i.star.position).project(camera);
+      const x = (i.x = (v.x + 1) * width * 0.5),
+        y = (i.y = (1 - v.y) * height * 0.5);
+      i.visible = v.z > -1 && v.z < 1 && x > 8 && y > 8 && x < width - 8 && y < height - 8;
+      i.el.hidden = !i.visible;
+      i.box = null;
+      if (!i.visible) continue;
+      i.el.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)';
+      i.el.classList.toggle('system', !!i.star.host);
+      i.el.classList.toggle('pinned', pinned === i.star);
+      if (!names) i.span.hidden = true;
+      placed.push({ cx: x, cy: y, width: 14, height: 14 });
+    }
+    if (!names) return hideUnused();
+    placed.push(
+      { cx: 160, cy: 46, width: 320, height: 92 },
+      { cx: width - 79, cy: 50, width: 158, height: 100 },
+      { cx: width / 2, cy: height - 38, width: 490, height: 76 },
+    );
+    const priority = (i) =>
+      i.star === pinned ? -4 : solar(i.star) ? -3 : i.star.host ? -2 : i.star.mag;
+    let count = 0;
+    for (const i of items.filter((i) => i.visible).sort((a, b) => priority(a) - priority(b))) {
+      const { star: s, x, y } = i;
+      const important = solar(s) || s.host || s === pinned;
+      if (!important && count >= (depth ? 6 : 3)) {
+        i.span.hidden = true;
+        continue;
+      }
+      const w = Math.max(depth ? 78 : 45, s.name.length * (s.name.charCodeAt(0) > 127 ? 14 : 8) + 6),
+        h = depth ? 36 : 20;
+      const side = x < width / 2 ? -1 : 1;
+      for (const [dx, dy] of [
+        [side, -1],
+        [side, 1],
+        [-side, -1],
+        [-side, 1],
+      ]) {
+        const cx = x + dx * (w / 2 + 25),
+          cy = y + dy * (h / 2 + 12);
+        if (
+          cx < w / 2 + 8 ||
+          cx > width - w / 2 - 8 ||
+          cy < h / 2 + 5 ||
+          cy > height - h / 2 - 8 ||
+          blocked(cx, cy, w, h)
+        )
+          continue;
+        i.span.hidden = false;
+        i.span.style.width = w + 'px';
+        i.span.className = (dx < 0 ? 'left ' : 'right ') + (dy < 0 ? 'above' : 'below');
+        i.box = { cx, cy, width: w, height: h };
+        placed.push(i.box);
+        count++;
+        break;
+      }
+      if (!i.box) i.span.hidden = true;
+    }
+    if (depth || !$('skyLines').checked) return hideUnused();
+    // Use the visible portion of a neighbouring figure. This keeps labels
+    // alongside their stars, including for constellations crossing RA zero.
+    for (const { pattern, el } of nearby) {
+      if (pattern === current || shownNearby.size >= 5) continue;
+      let x = 0,
+        y = 0,
+        n = 0;
+      for (const s of pattern.members) {
+        v.copy(s.direction).project(camera);
+        if (v.z >= 1 || Math.abs(v.x) > 0.98 || Math.abs(v.y) > 0.98) continue;
+        x += ((1 + v.x) * width) / 2;
+        y += ((1 - v.y) * height) / 2;
+        n++;
+      }
+      if (n < Math.min(3, pattern.members.length)) continue;
+      x /= n;
+      y /= n;
+      if (Math.hypot(x / width - 0.5, y / height - 0.5) < 0.26) continue;
+      for (const [dx, dy] of [
+        [0, 0],
+        [0, 40],
+        [0, -40],
+        [-52, 0],
+        [52, 0],
+      ]) {
+        const cx = x + dx,
+          cy = y + dy;
+        if (cx < 57 || cx > width - 57 || cy < 36 || cy > height - 46 || blocked(cx, cy, 96, 36))
+          continue;
+        el.hidden = false;
+        el.style.transform = 'translate3d(' + cx + 'px,' + cy + 'px,0)';
+        placed.push({ cx, cy, width: 130, height: 66 });
+        shownNearby.add(el);
+        break;
+      }
+    }
+    hideUnused();
+  }
+  function zoom(factor) {
+    if (isOpen() || !pose || flight) return;
+    pose = { ...pose, fov: clamp(pose.fov * factor, 2, 139) };
+    invalidate();
+  }
+  function transform(type, dx, dy) {
+    if (isOpen() || !pose || flight || (!dx && !dy)) return;
+    if (type === 'pinch') return zoom(Math.exp(dy * 3.2));
+    const size = 2 * Math.tan(angle(pose.fov) / 2);
+    if (type === 'fist' && depth) {
+      const pan = new T.Vector3(-dx * camera.aspect, dy, 0)
+        .multiplyScalar(pose.distance * size)
+        .applyQuaternion(pose.q);
+      pose = { ...pose, target: pose.target.clone().add(pan) };
+    } else {
+      const speed = depth ? -3.4 : angle(pose.fov);
+      const q = pose.q
+        .clone()
+        .multiply(
+          new T.Quaternion().setFromEuler(new T.Euler(dy * speed, dx * speed * camera.aspect, 0, 'YXZ')),
+        );
+      pose = { ...pose, q };
+    }
+    invalidate();
+  }
+  let markerStart;
+  function moved(e) {
+    return (
+      e.detail && markerStart && Math.hypot(e.clientX - markerStart.x, e.clientY - markerStart.y) > 5
+    );
+  }
+  function down(e) {
+    if (!active || isOpen() || flight) return;
+    if (e.currentTarget === labels) markerStart = { x: e.clientX, y: e.clientY };
+    e.target.closest('button,canvas').setPointerCapture(e.pointerId);
+    drag = { x: e.clientX, y: e.clientY, id: e.pointerId };
+  }
+  function move(e) {
+    if (!active || drag?.id !== e.pointerId || !e.buttons) return;
+    transform(
+      e.buttons === 2 ? 'fist' : 'open',
+      (e.clientX - drag.x) / width,
+      (e.clientY - drag.y) / height,
+    );
+    drag.x = e.clientX;
+    drag.y = e.clientY;
+  }
+  const end = () => {
+    drag = null;
+  };
+  const context = (e) => {
+    if (active) e.preventDefault();
+  };
+  const events = { pointerdown: down, pointermove: move, lostpointercapture: end, contextmenu: context };
+  for (const surface of [canvas, labels])
+    for (const [type, handler] of Object.entries(events)) surface.addEventListener(type, handler);
+  function render(delta, dirty, auto) {
+    if (flight) {
+      flight.elapsed += delta;
+      const t = T.MathUtils.smoothstep(flight.elapsed, 0, 0.78);
+      pose = t === 1 ? resetPose : interpolateSky(flight.from, resetPose, t, flight.fit, camera.aspect);
+      if (t === 1) flight = null;
+      dirty = true;
+    } else if (auto && !drag && !isOpen() && !hover) {
+      transform('open', delta * 0.021, 0);
+      dirty = true;
+    }
+    if (!dirty) return;
+    placeSkyCamera(camera, pose);
+    model.render(renderer, camera, $('skyLines').checked);
+    if (delta !== 0) {
+      place();
+      updateCard();
+      const value =
+        (Math.tan(angle(resetPose.fov) / 2) / Math.tan(angle(pose.fov) / 2)).toFixed(1) + '×';
+      if ($('magnification').textContent !== value) $('magnification').textContent = value;
+    }
+  }
+  return {
+    enter,
+    leave,
+    resize,
+    action,
+    pick,
+    mark,
+    transform,
+    zoom,
+    render,
+    isOpen,
+    close,
+    get name() {
+      return current.name;
+    },
+    get flying() {
+      return !!flight;
+    },
+    reset() {
+      show(current, depth);
+    },
+    link(hosts) {
+      linkSystems(stars, hosts);
+      directory.refresh();
+      if (active) {
+        setTitle();
+        select();
+        invalidate();
+      }
+    },
+    load(buffer) {
+      model.load(buffer);
+      invalidate();
+    },
+    dispose() {
+      for (const surface of [canvas, labels])
+        for (const [type, handler] of Object.entries(events)) surface.removeEventListener(type, handler);
+      directory.dispose();
+      model.dispose();
+    },
+  };
+}

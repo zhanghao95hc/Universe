@@ -12,6 +12,7 @@ import {
 } from 'three';
 import { readCatalog, STAR_COUNT, SUN_X } from './stellar-data.js';
 import { createDetails } from './galaxy-detail.js';
+import { armAngle, barAngle, createMist } from './galaxy-mist.js';
 import { GALAXY_RADIUS } from './galactic-zoom.js';
 import { parsecsToScene } from './exo-atlas.js';
 
@@ -129,8 +130,8 @@ const fragmentShader = `
     #else
       float falloff = exp(-5.9 * q) + 0.09 * exp(-1.7 * q);
       if (sparkle > 0.0) {
-        falloff = mix(falloff, 1.15 * exp(-31.0*q) + 0.16 * exp(-3.0*q)
-          + 0.43 * exp(-45.0 * min(p.x, p.y)) * (1.0 - sqrt(q)), sparkle);
+        falloff = mix(falloff, 1.15 * exp(-41.0*q) + 0.12 * exp(-3.0*q)
+          + 0.36 * exp(-46.0 * min(p.x, p.y)) * (1.0 - sqrt(q)), sparkle);
       }
     #endif
     // Fade after clamping so the bright solar core dims with the other layers.
@@ -182,18 +183,8 @@ function points(count) {
   };
 }
 
-const barAngle = -0.38;
 // Share the arm spines with the small top-down locator.
-export function armAngle(arm, r) {
-  if (arm === 4) return (r - SUN_X) * 0.91 + 0.03 * Math.sin(r * 6);
-  const base = barAngle + (arm * Math.PI) / 2;
-  return (
-    base +
-    3.45 * Math.log(r / 1.65) +
-    0.13 * Math.sin(2.2 * r + arm * 3) +
-    0.044 * Math.cos(5.4 * r + arm)
-  );
-}
+export { armAngle };
 
 function milkyWay(uniforms) {
   const disc = new Group();
@@ -202,21 +193,22 @@ function milkyWay(uniforms) {
   const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
   const normal = () => (random() + random() + random() + random() - 2) * 1.73;
   const pick = (colors) => colors[Math.floor(random() * colors.length)];
-  const cold = [0xb3ccff, 0x7399ff, 0x78c8ff, 0xc2cbff, 0xf5eaff, 0xae9dff];
+  const cold = [0x92baff, 0x6091ff, 0x6cb7ff, 0xc2cbff, 0xd6ddff, 0xae9dff];
   const warm = [0xffbd85, 0xffd8ac, 0xffede4, 0xffbe94, 0xffe9cd];
   const haze = [0x375abf, 0x3a84e5, 0x6d52cd, 0x4265d2, 0x98beff];
   const diskCount = 34000,
     barCount = 14500,
     armCount = 65000;
   const stars = points(diskCount + barCount + armCount);
-  const clouds = points(2250 + 750 + 4800);
+  const clouds = points(2250 + 750 + 4800 + 480);
   const dust = points(3500);
   const knots = points(480 * 28);
 
   function star(x, y, z, tint, energy) {
     const intensity = random() ** 8;
-    const size = 1.45 + 2.2 * intensity + (random() < 0.006 ? 6.5 : 0);
-    stars.add(x, y, z, tint, size, (0.23 + 0.56 * intensity) * energy);
+    const bright = random() < 0.0013;
+    const size = 1.1 + 1.48 * intensity + (bright ? 14.5 : 0);
+    stars.add(x, y, z, tint, size, (bright ? 2.48 : 0.12 + 0.35 * intensity) * energy);
   }
 
   // A thick, faint stellar disc supports the younger, thinner spiral arms.
@@ -227,7 +219,7 @@ function milkyWay(uniforms) {
       z = r * Math.sin(a);
     const y = normal() * (0.17 + 0.23 * random());
     if (i < diskCount) star(x, y, z, pick(random() < 0.3 ? warm : cold), 0.46);
-    else clouds.add(x, y, z, r < 2.4 ? 0xfcb283 : 0x6a79ba, 0.65 + random() * 1.6, 0.045);
+    else clouds.add(x, y, z, r < 2.4 ? 0xfcb283 : 0x6a79ba, 0.65 + random() * 1.6, 0.023);
   }
 
   // A tilted bar with a rounder spheroid inside it. Tapering the resolved
@@ -239,10 +231,10 @@ function milkyWay(uniforms) {
       across = normal() * 0.43;
     const x = along * ca - across * sa,
       z = along * sa + across * ca;
-    const y = normal() * (0.12 + 0.22 * Math.exp(-along * along));
+    const y = normal() * (0.12 + 0.2 * Math.exp(-along * along));
     const r2 = along * along + across * across;
-    if (i < barCount) star(x, y, z, pick(warm), 0.29 + 0.31 * Math.min(1, r2));
-    else clouds.add(x, y, z, r2 < 0.72 ? 0xffc780 : 0xe88165, 0.48 + 0.95 * random(), 0.035);
+    if (i < barCount) star(x, y, z, pick(warm), 0.19 + 0.26 * Math.min(1, r2));
+    else clouds.add(x, y, z, r2 < 0.72 ? 0xffbe92 : 0xe88165, 0.48 + 0.95 * random(), 0.015);
   }
 
   // Two main logarithmic arms, two shorter branches and the local spur.
@@ -257,21 +249,25 @@ function milkyWay(uniforms) {
         ? SUN_X + normal() * 0.54
         : 1.51 + branch * 0.81 + random() * (6.45 - branch * 1.27) + 0.16 * normal();
     const isDust = i >= armCount + 4800 && i < total - 480;
-    const jitter = (isDust ? 0.077 : 0.19) + random() ** 2 * (isDust ? 0.08 : 0.52);
-    const a = armAngle(arm, r) + ((normal() * jitter + (isDust ? 0.36 : 0)) * 1.5) / r;
+    const jitter = (isDust ? 0.11 : 0.24) + random() ** 2 * (isDust ? 0.11 : 0.63);
+    const a = armAngle(arm, r) + ((normal() * jitter + (isDust ? 0.61 : 0)) * 1.5) / r;
     const x = r * Math.cos(a),
       z = r * Math.sin(a),
       y = normal() * (isDust ? 0.068 : 0.12);
     const taper = Math.min(1, Math.max(0.05, (8 - r) / 1.45), Math.max(0.08, (r - 1.28) / 0.95));
-    const energy = taper * (0.77 + 0.23 * Math.sin(r * 7.5 - arm * 5));
+    const armStrength = MathUtils.smoothstep(r, 1.88, 5.48);
+    const energy = taper * (0.66 + 0.32 * Math.sin(r * 7.5 - arm * 5)) * (branch ? 0.88 : 0.94);
     if (i < armCount) {
-      star(x, y, z, pick(random() < 0.1 ? warm : cold), energy);
+      star(x, y, z, pick(random() < 0.07 + 0.21 * (1 - armStrength) ? warm : cold), energy);
     } else if (i < armCount + 4800) {
-      clouds.add(x, y, z, pick(haze), 0.41 + random() * 0.89, 0.078 * energy);
+      clouds.add(x, y, z, pick(r < 3 ? warm : haze), 0.41 + random() * 0.89, 0.028 * energy);
     } else if (isDust) {
-      dust.add(x, y, z, 0x0e0a1b, 0.16 + 0.55 * random(), 0.43 * energy);
+      dust.add(x, y, z, 0x241530, 0.12 + 0.46 * random(), 0.32 * energy);
     } else {
-      const color = random() < 0.23 ? 0xff72af : pick(cold);
+      const pink = random() < 0.26;
+      const color = pink ? 0xff2599 : pick(r < 2.6 ? warm : cold);
+      const strength = (0.21 + 1.07 * armStrength) * energy;
+      clouds.add(x, y, z, pink ? 0xe700aa : 0x4d93ff, 0.71, (pink ? 0.38 : 0.22) * strength);
       for (let k = 0; k < 28; ++k) {
         const spread = 0.034 + random() * 0.097;
         knots.add(
@@ -279,13 +275,14 @@ function milkyWay(uniforms) {
           y + spread * normal(),
           z + spread * normal(),
           color,
-          1.5 + random() ** 6 * 5.4,
-          (0.19 + 0.64 * random()) * energy,
+          1.32 + random() ** 6 * 6.4,
+          (0.09 + 0.58 * random()) * strength,
         );
       }
     }
   }
 
+  disc.add(createMist(uniforms));
   disc.add(layer('银盘与棒核', clouds, uniforms, 1, 'CLOUD'));
   disc.add(layer('旋臂与恒星', stars, uniforms, 2, 'STAR'));
   disc.add(layer('尘埃带', dust, uniforms, 3, 'CLOUD', NormalBlending));
@@ -293,7 +290,7 @@ function milkyWay(uniforms) {
   return disc;
 }
 
-export function createGalaxy({ onCatalog = () => {} } = {}) {
+export function createGalaxy({ onCatalog = () => {}, onStars } = {}) {
   const group = new Group();
   const sunPosition = new Vector3(SUN_X, 0, 0);
   const uniforms = {
@@ -310,8 +307,9 @@ export function createGalaxy({ onCatalog = () => {} } = {}) {
     sunStrength: { value: 1 },
     catalogStrength: { value: 1 },
   };
-  const disc = milkyWay(uniforms);
   const details = createDetails(uniforms, beforeDraw);
+  uniforms.turbulence = { value: details.turbulence };
+  const disc = milkyWay(uniforms);
   const origin = new Vector3();
   const size = new Vector2();
   function beforeDraw(renderer, scene, camera) {
@@ -339,6 +337,7 @@ export function createGalaxy({ onCatalog = () => {} } = {}) {
     .then((buffer) => {
       if (request.signal.aborted) return;
       const data = readCatalog(buffer);
+      onStars?.(buffer);
       catalog = layer('HYG 4.1', data, uniforms, 5, 'CATALOG', NormalBlending);
       catalog.visible = uniforms.galaxyOpacity.value > 0 && uniforms.catalogStrength.value > 0;
       setCatalogRange = indexByLuminosity(catalog.geometry, data.metrics);

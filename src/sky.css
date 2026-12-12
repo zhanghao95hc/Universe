@@ -1,0 +1,334 @@
+/* Constellations share the galaxy's full-bleed viewport and camera tools. */
+#layers .segmented button {
+  white-space: nowrap;
+}
+#layers #constellations {
+  flex: 0.78;
+}
+#scene #skyEntry {
+  position: absolute;
+  top: var(--gap);
+  right: calc(var(--gap) + 132px);
+  height: 34px;
+  padding: 0 11px;
+  gap: 6px;
+  color: #91f8ff;
+  background: #041727cb;
+  border: 1px solid #247284;
+  border-radius: 5px;
+  font-size: 13px;
+  z-index: 5;
+}
+#scene.approaching #skyEntry {
+  display: none;
+}
+#skyLink {
+  background: linear-gradient(115deg, #37240b, #1c1006);
+  color: #ffda8d;
+  border-color: #af7423;
+  font-weight: 600;
+}
+#skyLink:hover {
+  border-color: #ffda8d;
+}
+#viewport:has(#scene[data-view='sky']) .viewport-head {
+  position: absolute;
+  top: var(--gap);
+  right: var(--gap);
+  padding: 0;
+  height: auto;
+  z-index: 6;
+  background: none;
+}
+#viewport:has(#scene[data-view='sky']) #trail,
+#scene[data-view='sky'] .zoom {
+  display: none;
+}
+#scene[data-view='sky'] #back {
+  top: calc(var(--gap) + 46px);
+  right: var(--gap);
+  left: auto;
+  color: #d7f9ff;
+  border-color: #1d6d7c;
+  background: #020f1ecd;
+}
+#scene[data-view='sky'] #back:is(.aimed, :hover) {
+  color: #ffca73;
+  border-color: #dc9934;
+}
+#viewport #scene[data-view='sky'] .scene-label {
+  top: clamp(16px, 2.4vh, 42px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  max-width: calc(100% - 130px);
+}
+#scene[data-view='sky'] h1 {
+  margin: 0;
+  font-size: clamp(25px, 2.55vw, 48px);
+  font-weight: 650;
+  letter-spacing: 0.075em;
+}
+#scene[data-view='sky'] #eyebrow {
+  order: 1;
+  margin-left: 15px;
+  letter-spacing: 0.18em;
+  font: 700 clamp(16px, 1.5vw, 26px) var(--display);
+}
+#scene[data-view='sky'] #subtitle {
+  order: 2;
+  width: 100%;
+  margin-top: 7px;
+  font-size: 12px;
+  letter-spacing: 0.07em;
+  color: #b4d4ed;
+}
+#skyDock {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: clamp(14px, 4cqh, 44px);
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  gap: 6px;
+  z-index: 5;
+  padding: 6px 9px;
+  border-radius: 10px;
+  color: #e2f5ff;
+  background: #020c18e8;
+  border: 1px solid #168995;
+  box-shadow:
+    0 6px 28px #0007,
+    inset 0 0 18px #13bfff0d;
+}
+#skyDock button {
+  font-size: 14px;
+  height: 34px;
+  min-width: 36px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+}
+#skyDock #skyList,
+#skyDock [aria-pressed] {
+  border-color: #203e55;
+  background: #081a29a6;
+  padding-inline: clamp(10px, 2cqw, 25px);
+}
+#skyDock i {
+  height: 22px;
+  width: 1px;
+  margin: 0 5px;
+  background: #135466;
+}
+#skyDock [aria-pressed='true'] {
+  border-color: var(--accent);
+  background: linear-gradient(120deg, #075d74, #052533);
+  box-shadow: inset 0 0 10px #12ecfb30;
+}
+#skyLabels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+#scene #skyLabels .sky-neighbour {
+  position: absolute;
+  top: 0;
+  left: 0;
+  margin: -15px -44px;
+  width: 88px;
+  height: 30px;
+  font-size: 13px;
+  color: #9bbad6;
+  text-shadow:
+    0 0 3px #020410,
+    0 0 10px #030b18,
+    0 0 20px #020610;
+  letter-spacing: 0.16em;
+  pointer-events: auto;
+  border-radius: 4px;
+}
+#scene #skyLabels .sky-neighbour:is(:hover, .aimed, :focus-visible) {
+  color: #90f9ff;
+  background: #08213acf;
+}
+.sky-target {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 22px;
+  height: 22px;
+  margin: -11px;
+  border: 1px solid transparent;
+  pointer-events: auto;
+  border-radius: 50%;
+}
+.sky-target.system {
+  border-color: #ffbf50;
+  box-shadow:
+    0 0 9px #ffcd465c,
+    inset 0 0 4px #f3a43429;
+  color: #ffdb8f;
+}
+.sky-target.system:after {
+  content: '';
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #ffdb77;
+  position: absolute;
+  right: -2px;
+}
+.sky-target[data-hip='0'] {
+  color: #ffce79;
+}
+.sky-target:is(.aimed, .pinned, :hover, :focus-visible) {
+  border-color: #fff6a9;
+  box-shadow: 0 0 10px #ffab3f88;
+  color: #ffe38a;
+}
+.sky-target span {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid currentColor;
+  font-size: 14px;
+  line-height: 20px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  font-weight: 550;
+  text-shadow:
+    0 1px 4px black,
+    0 0 8px #04091a,
+    0 0 13px black;
+}
+.sky-target small {
+  font:
+    500 11px/16px var(--mono),
+    sans-serif;
+  color: #c2e4ff;
+}
+.sky-target .above {
+  bottom: 22px;
+}
+.sky-target .below {
+  top: 22px;
+  border-top: 1px solid currentColor;
+  border-bottom: 0;
+}
+.sky-target .left {
+  right: 35px;
+}
+.sky-target .right {
+  left: 35px;
+}
+.sky-target span::before {
+  content: '';
+  position: absolute;
+  width: 16px;
+  height: 1px;
+  background: currentColor;
+}
+.sky-target .above::before {
+  bottom: -1px;
+}
+.sky-target .below::before {
+  top: -1px;
+}
+.sky-target .left::before {
+  left: 100%;
+  transform-origin: left;
+  transform: rotate(34deg);
+}
+.sky-target .right::before {
+  right: 100%;
+  transform-origin: right;
+  transform: rotate(-34deg);
+}
+.sky-target .below.left::before {
+  transform: rotate(-34deg);
+}
+.sky-target .below.right::before {
+  transform: rotate(34deg);
+}
+#skyStar {
+  position: absolute;
+  bottom: clamp(78px, calc(4cqh + 60px), 104px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 95%;
+  font:
+    12px var(--mono),
+    sans-serif;
+  padding: 8px 14px;
+  color: #cee9ff;
+  background: #031325eb;
+  border: 1px solid #2e5969;
+  border-radius: 5px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+#skyStar b {
+  font:
+    600 14px 'Microsoft YaHei UI',
+    sans-serif;
+  color: #ffe2a1;
+}
+#skyStar button {
+  pointer-events: auto;
+}
+#viewport:has(#skyDirectory:not([hidden])) .viewport-head {
+  visibility: hidden;
+}
+#scene:has(#skyDirectory:not([hidden])) > :not(#skyDirectory, #handPointer),
+#scene:has(#skyDirectory:not([hidden])) .sky-target,
+#scene:has(#skyDirectory:not([hidden])) #skyLabels .sky-neighbour,
+#scene:has(#skyDirectory:not([hidden])) #skyStar button {
+  pointer-events: none;
+}
+@container (max-width:630px) {
+  #scene #skyEntry {
+    right: calc(var(--gap) + 123px);
+    padding-inline: 6px;
+  }
+  #scene[data-view='overview'] .scene-label {
+    max-width: calc(100% - 225px);
+  }
+  #skyDock {
+    gap: 3px;
+    padding: 4px;
+  }
+  #skyDock #skyList,
+  #skyDock [aria-pressed] {
+    padding: 0 7px;
+    font-size: 12px;
+  }
+}
+@container (max-width:490px) {
+  #scene #skyEntry {
+    top: 52px;
+    right: 10px;
+    height: 28px;
+  }
+  #scene[data-view='overview'] .scene-label {
+    max-width: calc(100% - 125px);
+  }
+  #scene[data-view='sky'] #eyebrow {
+    font-size: 12px;
+    margin: 3px 0 0;
+    width: 100%;
+  }
+  #skyDock i,
+  #skyList svg {
+    display: none;
+  }
+  #skyStar {
+    white-space: normal;
+    min-width: 82%;
+  }
+}

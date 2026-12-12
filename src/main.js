@@ -7,6 +7,8 @@ import { createDwell, releasedAim, stars } from './navigation.js';
 import { createStudio } from './studio.js';
 import { showHandSettings, previewGesture, dwellMs } from './hand-settings.js';
 import './hand-settings.css';
+import './console.css';
+import './sky.css';
 
 mountUI();
 let dwell = createDwell(dwellMs());
@@ -26,6 +28,7 @@ const text = (el, value) => {
   if (el.textContent !== value) el.textContent = value;
 };
 $('labels').checked = $('orbits').checked = true;
+$('skyLines').checked = true;
 $('findStar').add(new Option('定位恒星 · 30 颗', ''));
 for (const star of stars) $('findStar').add(new Option(star.name + ' / ' + star.id, star.id));
 
@@ -45,15 +48,18 @@ function report(message) {
         ? '点选部件，或指向拆解按钮停留 1.5 秒'
         : focus
           ? '拖动旋转查看细节，可返回上一级'
-          : mode === 'overview'
-            ? '食指定位，捏合上移放大 · 指向星点停留 1.5 秒进入'
-            : mode === 'solar'
-              ? '点击天体或用食指停留 1.5 秒查看特写'
-              : '选择标记或通过恒星列表定位';
+          : mode === 'sky'
+            ? '张掌转动星空 · 指星停留 1.5 秒查看，金环可进入行星系统'
+            : mode === 'overview'
+              ? '食指定位，捏合上移放大 · 指向星点停留 1.5 秒进入'
+              : mode === 'solar'
+                ? '点击天体或用食指停留 1.5 秒查看特写'
+                : '选择标记或通过恒星列表定位';
   text($('gestureStatus'), message || timing(hint));
 }
 function updateSlider() {
   const amount = $('explode').value;
+  $('explode').style.setProperty('--exploded', amount + '%');
   text($('explodeValue'), amount + '%');
   text($('separate').querySelector('span'), +amount > 0 ? '重新组装' : '拆解模型');
 }
@@ -63,9 +69,12 @@ function onView(view) {
   const { mode, focus, isModel, returnTo, system } = view;
   const solar = mode === 'solar',
     near = mode === 'catalog',
+    sky = mode === 'sky',
     map = !solar && !isModel;
   for (const button of buttons) select(button, button.dataset.model === (isModel ? mode : 'galaxy'));
   $('layers').hidden = !map;
+  $('solarLink').hidden = sky;
+  $('skyLink').hidden = $('skyLinesRow').hidden = !sky;
   $('findPlanet').hidden = !solar;
   $('findStar').hidden = !near;
   $('explosion').hidden = !view.canExplode;
@@ -75,6 +84,7 @@ function onView(view) {
   $('labelsRow').hidden = isModel || !!focus;
   select($('overview'), mode === 'overview');
   select($('catalog'), near);
+  select($('constellations'), sky);
   $('findStar').value = near && focus ? focus.id : '';
   if (solar) {
     $('findPlanet').replaceChildren(new Option(system ? '系统全景' : '太阳系全景', ''));
@@ -90,14 +100,17 @@ function onView(view) {
           ? '指向返回键，停留 1.5 秒'
           : solar
             ? '停留 1.5 秒查看天体'
-            : near
-              ? '停留 1.5 秒定位恒星'
-              : '选区，指星 1.5 秒进入',
+            : sky
+              ? '停留 1.5 秒查看恒星'
+              : near
+                ? '停留 1.5 秒定位恒星'
+                : '选区，指星 1.5 秒进入',
     ),
   );
   text($('pinchHint'), mode === 'overview' ? '上移放大选区，下移缩小' : '上移放大，下移缩小');
   const crumbs = isModel ? [['model', $('sceneTitle').textContent]] : [['overview', '银河系']];
   if (near || (solar && returnTo === 'catalog')) crumbs.push(['catalog', '近邻星表']);
+  if (sky || (solar && returnTo === 'sky')) crumbs.push(['sky', '星座']);
   if (solar) crumbs.push(['solar', system?.name || '太阳系']);
   if (focus) crumbs.push(['detail', system ? focus.planet?.letter || '恒星' : focus.name]);
   $('trail').replaceChildren();
@@ -174,7 +187,12 @@ function handEvent(event) {
     if (!pointer.hidden || activated) cancelAim();
     activated = false;
   }
-  if (modal || studio.isFlying() || (!$('navigator').hidden && type !== 'point')) return;
+  if (
+    modal ||
+    studio.isFlying() ||
+    ((!$('navigator').hidden || !$('skyDirectory').hidden) && type !== 'point')
+  )
+    return;
   if (!event || type === 'unknown') {
     report(!event ? '将一只手放入摄像头画面' : '正在识别手势…');
     return;
@@ -328,6 +346,7 @@ for (const b of buttons)
   b.onclick = () => navigate(b.dataset.model === 'galaxy' ? 'overview' : b.dataset.model);
 $('overview').onclick = () => navigate('overview');
 $('catalog').onclick = () => navigate('catalog');
+$('constellations').onclick = $('skyEntry').onclick = () => navigate('sky');
 $('solarLink').onclick = () => studio.activate('solar');
 $('back').onclick = () => studio.back();
 $('separate').onclick = toggleExplosion;
@@ -337,13 +356,24 @@ $('explode').oninput = () => {
   updateSlider();
   studio.explode();
 };
-for (const id of ['labels', 'orbits', 'playing', 'autoRotate', 'wireframe'])
+for (const id of ['labels', 'orbits', 'playing', 'autoRotate', 'wireframe', 'skyLines'])
   $(id).onchange = () => studio.refresh();
 $('reset').onclick = $('fit').onclick = reset;
 $('plus').onclick = () => studio.zoom(0.8);
 $('minus').onclick = () => studio.zoom(1.25);
 $('screenshot').onclick = () => studio.save();
 const viewport = $('viewport');
+// Keep one live region. In full screen the browser only exposes children
+// of the viewport, and on a phone feedback needs to stay beside the scene.
+const desktop = matchMedia('(min-width: 1051px)');
+const statusBar = viewport.querySelector('.status');
+const footer = document.querySelector('footer');
+function placeStatus() {
+  if (desktop.matches && !document.fullscreenElement) footer.prepend(statusBar);
+  else viewport.append(statusBar);
+}
+desktop.addEventListener('change', placeStatus);
+placeStatus();
 function fullscreen() {
   if (document.fullscreenElement) document.exitFullscreen();
   else if (viewport.requestFullscreen)
@@ -352,6 +382,7 @@ function fullscreen() {
 }
 $('fullscreen').onclick = fullscreen;
 document.addEventListener('fullscreenchange', () => {
+  placeStatus();
   const f = !!document.fullscreenElement,
     button = $('fullscreen');
   button.innerHTML = '<i data-lucide="' + (f ? 'minimize' : 'maximize') + '"></i>';
@@ -403,8 +434,9 @@ if (studio) {
       e.ctrlKey ||
       e.metaKey ||
       document.querySelector('dialog[open]') ||
-      (!$('navigator').hidden && e.key !== 'Escape') ||
-      e.target.matches('input,select,textarea')
+      ((!$('navigator').hidden || !$('skyDirectory').hidden) && e.key !== 'Escape') ||
+      (e.target.matches('input,select,textarea') &&
+        !(e.target === $('zoomRail') && ['r', 'f', 'escape'].includes(e.key.toLowerCase())))
     )
       return;
     const arrows = {
@@ -427,6 +459,7 @@ if (studio) {
 }
 if (import.meta.hot)
   import.meta.hot.dispose(() => {
+    desktop.removeEventListener('change', placeStatus);
     hand.dispose();
     studio?.dispose();
   });

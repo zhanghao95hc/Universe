@@ -156,8 +156,8 @@ function makeOrbit(body) {
   const line = new THREE.LineLoop(
     new THREE.BufferGeometry(),
     new THREE.LineBasicMaterial({
-      color: 0x6aabca,
-      opacity: 0.43,
+      color: 0x5bbfea,
+      opacity: 0.52,
       transparent: true,
       depthWrite: false,
     }),
@@ -279,7 +279,9 @@ function makeCorona() {
         float angle = atan(vDisk.y, vDisk.x);
         float rays = .85 + .12*sin(17.*angle + sin(phase + 5.*angle))
                          + .10*sin(43.*angle + 2.*sin(phase + 9.*angle));
-        float alpha = (.95*exp(-8.*d) + .43*exp(-1.85*d)) * rays * (1. - smoothstep(.72, 1., r));
+        float arcs = pow(.5 + .5*sin(angle*9. + d*4. + sin(angle*23. + phase)), 4.);
+        float alpha = ((1.05 + .45*arcs)*exp(-7.*d) + .52*exp(-1.47*d)) * rays;
+        alpha *= 1. - smoothstep(.72, 1., r);
         gl_FragColor = vec4(mix(vec3(1.,.24,.03), vec3(1.,.72,.27), exp(-5.*d)), alpha);
       }
     `,

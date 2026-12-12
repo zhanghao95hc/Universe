@@ -14,6 +14,7 @@ import {
   Vector3,
 } from 'three';
 import { SUN_X } from './stellar-data.js';
+import { barAngle, spiralPhase } from './galaxy-mist.js';
 
 // Illustrative structure only. Each power of two uses an immutable 3D grid.
 // Two neighbouring grids overlap, so zooming never replaces a visible cell.
@@ -25,7 +26,7 @@ const MEMBERS = 56;
 const WISPS = 12;
 const PARTICLES = FIELD + CLUSTERS * (MEMBERS + WISPS);
 
-function turbulence() {
+export function turbulence() {
   const side = 32;
   const bytes = new Uint8Array(side ** 3);
   let state = 11087;
@@ -52,6 +53,7 @@ const vertexShader = `
   varying vec4 light;
   varying vec4 cloud;
   varying float spike;
+  ${spiralPhase}
 
   // Unsigned mixing is stable at negative coordinates and across zoom levels.
   vec3 random3(uvec3 v) {
@@ -105,10 +107,10 @@ const vertexShader = `
     if (edgeDistance >= 1.) return;
 
     float radius = length(world.xz);
-    float azimuth = atan(world.z, world.x) + .38;
-    float phase = azimuth - 3.45 * log(max(.3, radius) / 1.65);
+    float azimuth = atan(world.z, world.x);
+    float phase = spiralPhase(radius, azimuth);
     float arm = exp(-3.7 * abs(sin(phase * 2.)));
-    float core = 1. - smoothstep(.4, 2.45, radius * (1. + .6 * abs(sin(azimuth))));
+    float core = 1. - smoothstep(.4, 2.45, radius * (1. + .6 * abs(sin(azimuth - (${barAngle})))));
     float plane = exp(-abs(world.y) / (.22 + .23 * core));
     float edge = 1. - smoothstep(7.35, 9.25, radius);
     float density = .18 + edge * (.49 + .29 * arm + .28 * core) * (.32 + .68 * plane);
@@ -239,5 +241,5 @@ export function createDetails(shared, beforeDraw) {
       uniforms.strength.value = brightness * weight * ((size * 2) / distance) ** 1.14;
     }
   }
-  return { group, update, dispose: () => texture.dispose() };
+  return { group, update, turbulence: texture, dispose: () => texture.dispose() };
 }

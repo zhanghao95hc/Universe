@@ -2,9 +2,12 @@
   container-type: size;
 }
 #scene .deep-host {
-  --focus: #75f7ed;
+  --focus: #6cfcff;
 }
-.deep-host:before {
+#scene .beacon.linked {
+  --focus: #ffcb68;
+}
+#scene :is(.deep-host, .beacon.linked)::before {
   content: '';
   position: absolute;
   left: 11px;
@@ -14,40 +17,91 @@
   transform-origin: left;
   transform: rotate(var(--angle));
   pointer-events: none;
-  background: linear-gradient(90deg, #a9fffc, #5dbdc7b5);
+  background: linear-gradient(90deg, transparent 6px, var(--focus) 18px);
+  box-shadow: 0 0 4px #04142099;
 }
 #scene .deep-host i {
-  background: #0c4056b8;
-  border-color: #6be7df;
-  width: 15px;
-  height: 15px;
-  box-shadow:
-    0 0 0 4px #23dedd26,
-    0 0 10px #34f3da;
+  width: 20px;
+  height: 20px;
+  border: none;
+  background:
+    radial-gradient(circle, #fff 0 1px, var(--focus) 1.5px 2.5px, #001628 3px, transparent 6px),
+    linear-gradient(var(--focus), var(--focus)) center / 100% 1px no-repeat,
+    linear-gradient(var(--focus), var(--focus)) center / 1px 100% no-repeat;
+  filter: drop-shadow(0 0 2px #002439) drop-shadow(0 0 4px #03f3ff);
 }
-#scene .deep-host i:before {
+#scene :is(.deep-host, .beacon.linked) span {
+  color: var(--focus);
+  border: 0;
+  border-bottom: 1px solid currentColor;
+  border-radius: 0;
+  height: 27px;
+  padding: 1px 0 5px;
+  letter-spacing: 0.01em;
+  font:
+    500 14px/20px var(--mono),
+    sans-serif;
+  background: linear-gradient(transparent, #010c18ab 85%);
+  text-shadow:
+    0 1px 3px #000,
+    0 0 4px #000,
+    0 0 8px #000,
+    0 0 16px #000;
+  box-shadow: none;
+}
+#scene .beacon.linked span {
+  font-family: inherit;
+  font-size: 17px;
+  letter-spacing: 0.08em;
+  font-weight: 650;
+}
+#scene .beacon.linked i {
+  width: 26px;
+  height: 26px;
+  border: 1.5px solid #ffd075;
+  background: radial-gradient(
+    circle,
+    #fff 10%,
+    #ffe395 18%,
+    #ffbd3e73 27%,
+    #76381152 41%,
+    transparent 53%
+  );
+  box-shadow:
+    inset 0 0 7px #ffd77c9c,
+    0 0 0 1px #492501aa,
+    0 0 10px #ff8a00;
+}
+#scene .beacon.linked i::before {
+  inset: -8px;
+  border: 1px solid #ffca6596;
+  background: repeating-conic-gradient(#ffe098 0 2deg, transparent 2deg 30deg);
+  mask: radial-gradient(transparent 54%, #000 55%);
+}
+#scene :is(.deep-host, .beacon.linked) span::before {
   content: '';
   position: absolute;
-  inset: 4px;
+  height: 5px;
+  width: 5px;
+  background: var(--focus);
   border-radius: 50%;
-  background: #b0fff3;
+  left: 0;
+  bottom: -3px;
+  box-shadow: 0 0 7px var(--focus);
 }
-#scene .deep-host span {
-  color: #a2f9f6;
-  background: #061827ed;
-  border: 1px solid #245467;
-  font: 500 12px var(--mono);
-  padding: 6px 10px;
-  letter-spacing: 0;
+#scene :is(.deep-host, .beacon.linked).flip span::before {
+  left: auto;
+  right: 0;
 }
-#scene .deep-host:is(.aimed, :hover, :focus-visible) span {
-  background: #114353;
-  border-color: #78f9ec;
-  color: #fff;
+#scene :is(.deep-host, .beacon.linked):is(.aimed, :hover, :focus-visible) span {
+  color: white;
+  background: #071c2ace;
+  text-shadow: 0 0 8px var(--focus);
+  border-bottom-color: var(--focus);
 }
-#scene .deep-host:is(.aimed, :hover, :focus-visible) i {
-  width: 25px;
-  height: 25px;
+#scene :is(.deep-host, .beacon.linked):is(.aimed, :hover, :focus-visible) i {
+  outline: 1px solid var(--focus);
+  outline-offset: 4px;
 }
 .panel-head button {
   margin-left: auto;
@@ -217,15 +271,79 @@
   width: 16px;
   height: 16px;
 }
-#distances {
-  width: min(500px, calc(100% - 150px));
+/* The native range handles dragging and keys. Its transparent thumb has
+   a six-pixel radius, so extend the track by six pixels at both ends. */
+#zoomRail {
+  position: absolute;
+  margin: 0;
+  left: calc(10% - 6px);
+  width: calc(80% + 12px);
+  height: 24px;
+  top: 0;
+  opacity: 0;
+  z-index: 2;
+  appearance: none;
+  touch-action: none;
+  cursor: ew-resize;
+}
+#zoomRail::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 24px;
+}
+#zoomRail::-moz-range-thumb {
+  width: 12px;
+  height: 24px;
+  border: 0;
+}
+#distances:has(#zoomRail:is(:focus-visible, :active)) .scale-track i {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+#scene[data-view='overview'] {
+  --rail: min(94%, 940px);
+}
+#distances,
+.zoom {
+  --rail-floor: clamp(14px, 3.1cqh, 46px);
+}
+#scene #distances {
+  width: calc(var(--rail) - 52px);
   left: 50%;
+  right: auto;
   transform: translateX(-50%);
-  bottom: 22px;
-  border: 1px solid #245168a8;
+  bottom: var(--rail-floor);
+  filter: drop-shadow(0 2px 5px #000);
+}
+#scene:has(#distances:not([hidden])) .zoom {
+  left: 50%;
+  right: auto;
+  bottom: calc(var(--rail-floor) + 19px);
+  transform: translateX(-50%);
+  width: var(--rail);
+  border: 0;
+  background: none;
+  padding: 0;
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  pointer-events: none;
+  z-index: 5;
+}
+#scene:has(#distances:not([hidden])) .zoom .tool {
+  width: 34px;
+  height: 32px;
+  pointer-events: auto;
+  border: 1px solid #20dce8a6;
   border-radius: 6px;
-  background: linear-gradient(180deg, #04101ee0, #071523f2);
-  box-shadow: 0 8px 35px #02091069;
+  color: var(--accent);
+  background: #021525c9;
+}
+#scene:has(#distances:not([hidden])) .zoom .tool:hover {
+  background: #0b4356;
+  border-color: var(--accent);
+}
+#scene:has(#distances:not([hidden])) #fit {
+  display: none;
 }
 #scaleStops {
   display: grid;
@@ -235,39 +353,57 @@
   position: absolute;
   left: 10%;
   right: 10%;
-  height: 1px;
+  height: 2px;
   top: 15px;
-  background: linear-gradient(to right, #57e8ff var(--at), #235269 var(--at));
+  background: linear-gradient(to right, #adffff var(--at), #219fc5 var(--at), #32859f);
   pointer-events: none;
   z-index: 1;
+  box-shadow:
+    0 0 8px #2be0ff9e,
+    0 1px #061625;
+}
+.scale-track::before {
+  content: '';
+  position: absolute;
+  inset: -5px 0;
+  background: repeating-linear-gradient(90deg, #69defeee 0 1px, transparent 1px 4.166667%);
 }
 .scale-track i {
   position: absolute;
   left: var(--at);
-  width: 8px;
-  height: 8px;
-  transform: translate(-50%, -45%) rotate(45deg);
-  background: #b6fbff;
+  top: 1px;
+  width: 12px;
+  height: 20px;
+  border-radius: 3px;
+  transform: translate(-50%, -50%);
+  border: 1px solid #cbffff;
+  background: #00d8f4;
   box-shadow:
-    0 0 7px #27eeff,
-    0 0 14px #27eeffaa;
+    inset 0 0 4px #fff,
+    0 0 6px #27eeff,
+    0 0 15px #27eeffaf;
 }
 #scaleStops button:before {
   content: '';
   position: absolute;
-  top: 12px;
-  left: 50%;
-  height: 7px;
-  width: 1px;
-  background: #57a6bc;
+  top: 7px;
+  left: calc(50% - 1px);
+  height: 18px;
+  width: 2px;
+  background: #a4edff;
 }
 #scene #scaleStops button {
-  padding: 26px 0 9px;
+  padding: 30px 0 4px;
+  gap: 0;
   font:
-    500 12px/1.4 var(--mono),
+    500 13px/16px var(--mono),
     sans-serif;
   background: none;
+  color: #e0edf8;
   border: 0;
+  text-shadow:
+    0 1px 4px #000,
+    0 0 8px black;
   white-space: nowrap;
 }
 #scene #scaleStops button[aria-pressed='true'] {
@@ -587,16 +723,33 @@
   #scene:has(#facts:not([hidden])) .scene-label h1 {
     font-size: clamp(14px, 4.3cqw, 19px);
   }
-  #distances {
-    left: 10px;
-    width: auto;
-    transform: none;
-    right: 10px;
-    bottom: 10px;
+  #scene #distances {
+    width: calc(100% - 70px);
+    bottom: 8px;
   }
   #scene #scaleStops button {
-    font-size: 10px;
-    padding: 23px 0 6px;
+    font-size: clamp(8px, 2.5cqw, 11px);
+  }
+  #scene:has(#distances:not([hidden])) .zoom {
+    width: calc(100% - 14px);
+    bottom: 27px;
+  }
+  #scene:has(#distances:not([hidden])) .zoom .tool {
+    width: 28px;
+    height: 30px;
+  }
+  #scene .beacon.linked span {
+    font-size: 14px;
+  }
+  #scene .target.deep-host span {
+    font-size: 11px;
+  }
+  #scene .beacon.linked i {
+    width: 19px;
+    height: 19px;
+  }
+  #scene .beacon.linked i::before {
+    inset: -5px;
   }
   #scene:has(#facts:not([hidden])) .scene-label small {
     font-size: 9px;

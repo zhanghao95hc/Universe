@@ -8,6 +8,21 @@ export const scaleStops = [Infinity, 1000, 100, 25, 5];
 export const zoomAt = (pc) => (pc === Infinity ? 1 : MathUtils.clamp(FIELD_PC / pc, 1, MAX_ZOOM));
 export const scaleFraction = (z) => Math.log(z) / Math.log(MAX_ZOOM);
 
+// Distances are deliberately not a geometric sequence. Interpolate within
+// each interval so that the knob, labels and continuous scrub agree exactly.
+const stopFractions = scaleStops.map((pc) => scaleFraction(zoomAt(pc)));
+export function railPosition(zoom) {
+  const fraction = MathUtils.clamp(scaleFraction(zoom), 0, 1);
+  let i = 0;
+  while (i < stopFractions.length - 2 && fraction > stopFractions[i + 1]) i++;
+  return i + MathUtils.inverseLerp(stopFractions[i], stopFractions[i + 1], fraction);
+}
+export function railZoom(position) {
+  const at = MathUtils.clamp(position, 0, stopFractions.length - 1);
+  const i = Math.min(Math.floor(at), stopFractions.length - 2);
+  return MAX_ZOOM ** MathUtils.lerp(stopFractions[i], stopFractions[i + 1], at - i);
+}
+
 // The disk is XZ. At grazing angles blend into a screen-parallel slice
 // through the current target, keeping the result on the fingertip ray.
 export function mapPoint(camera, target, x, y) {

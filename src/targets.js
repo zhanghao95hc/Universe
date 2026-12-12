@@ -11,6 +11,16 @@ export function createTargets(onSelect) {
   const temp = new Vector3();
   const dynamic = new Map();
   let overviewZoom = 1;
+  // The marker stays on the projected point. Its leader ends at the near
+  // end of the label's underline. The label itself is also a dwell target.
+  function leader(el, dx, dy, width) {
+    const lineX = dx - Math.sign(dx) * (width / 2 - 3);
+    const lineY = dy + 13;
+    el.style.setProperty('--leader', Math.hypot(lineX, lineY) + 'px');
+    el.style.setProperty('--angle', Math.atan2(lineY, lineX) + 'rad');
+    el.lastElementChild.style.width = width + 'px';
+    el.classList.toggle('flip', dx < 0);
+  }
   function button(item) {
     const el = document.createElement('button');
     el.className = 'target ' + item.kind;
@@ -59,7 +69,7 @@ export function createTargets(onSelect) {
       }
       if (item.kind === 'deep-host') {
         el.style.opacity = 1 - MathUtils.smoothstep(overviewZoom, 1.5, 3.1);
-        if (w < 490 || h < 400 || overviewZoom >= 3.1) item.visible = false;
+        if (w < 355 || h < 368 || overviewZoom >= 3.1) item.visible = false;
       }
       if (!item.visible || !show) {
         el.hidden = true;
@@ -67,12 +77,13 @@ export function createTargets(onSelect) {
       }
       const right = major ? x < w - 86 : x < w - 96;
       if (item.kind === 'deep-host') {
-        const width = item.name.length * 7.4 + 28;
-        const cx = Math.max(width / 2 + 12, Math.min(w - width / 2 - 12, x + item.side * 42));
-        const cy = y + item.side * Math.min(146, h * 0.213);
+        const width = item.name.length * (w <= 565 ? 6.65 : 8.4) + 12;
+        const reach = width / 2 + Math.min(74, w * 0.079);
+        const cx = Math.max(width / 2 + 12, Math.min(w - width / 2 - 12, x + item.side * reach));
+        const cy = y + item.side * Math.min(164, h * (w < 565 ? 0.185 : 0.209));
         const obstructed =
-          cy < 48 ||
-          cy > h - 109 ||
+          cy < (cx - width / 2 < 220 ? 107 : 60) ||
+          cy > h - (w < 565 ? 74 : 94) ||
           occupied.some(
             (b) =>
               (Math.abs(cx - b.x) < (b.width + width) / 2 + 8 && Math.abs(cy - b.y) < 30) ||
@@ -88,24 +99,28 @@ export function createTargets(onSelect) {
         const span = el.lastElementChild;
         span.style.left = cx - x + 11 + 'px';
         span.style.top = cy - y + 11 + 'px';
-        el.style.setProperty('--leader', Math.hypot(cx - x, cy - y) + 'px');
-        el.style.setProperty('--angle', Math.atan2(cy - y, cx - x) + 'rad');
+        leader(el, cx - x, cy - y, width);
         item.box = { x: cx, y: cy, width, px: x, py: y };
         occupied.push(item.box);
         continue;
       }
-      const gap = major ? 24 : 12;
+      const angled = major && field && overviewZoom < 3.1;
+      const gap = angled ? Math.min(w * 0.055, 56) : major ? 24 : 12;
       const labelWidth = major ? 73 : isStar ? Math.max(62, item.name.length * 8 + 18) : 45;
       const range = camera.position.distanceTo(item.position);
       const pixels = ((item.radius || 0) * h) / (2 * Math.tan((camera.fov * Math.PI) / 360) * range);
       const margin = Math.max(22, Math.round(pixels) + 15);
-      const offsets = major || isStar ? [0, -26, 26] : [margin, -margin, margin + 13, -margin - 13];
+      const offsets = angled
+        ? [-Math.min(h * 0.115, 85), 47, 0]
+        : major || isStar
+          ? [0, -26, 26]
+          : [margin, -margin, margin + 13, -margin - 13];
       let best;
       for (const off of offsets) {
         let cx = major || isStar ? x + (right ? 1 : -1) * (gap + labelWidth / 2) : x;
         cx = Math.min(w - labelWidth / 2 - 4, Math.max(labelWidth / 2 + 4, cx));
         const cy = y + off;
-        if (cy < 12 || cy > h - 13) continue;
+        if (cy < 12 || cy > h - 13 || (angled && (cy < 65 || cy > h - 72))) continue;
         if (
           occupied.some(
             (b) => Math.abs(cx - b.x) < (labelWidth + b.width) / 2 + 3 && Math.abs(cy - b.y) < 23,
@@ -135,7 +150,9 @@ export function createTargets(onSelect) {
       el.style.transform = 'translate3d(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px,0)';
       const span = el.lastElementChild;
       span.hidden = !best;
+      if (major) el.classList.toggle('linked', !!best && !!angled);
       if (best) {
+        if (angled) leader(el, best.x - x, best.y - y, best.width);
         span.style.left = best.x - x + 11 + 'px';
         span.style.top = best.y - y + 11 + 'px';
         occupied.push(best);

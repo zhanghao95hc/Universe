@@ -183,7 +183,7 @@ function makeGlow(color) {
         float d = max(0.,3.5*r-1.);
         float a = atan(vCoord.y,vCoord.x);
         float rays = .88 + .09*sin(a*19.) + .06*sin(a*47.);
-        float lightness = (exp(-9.*d) + .39 * exp(-1.9*d)) * rays * (1.-smoothstep(.65,1.,r));
+        float lightness = (exp(-8.*d) + .48 * exp(-1.5*d)) * rays * (1.-smoothstep(.65,1.,r));
         gl_FragColor = vec4(colorTone,lightness);
         #include <colorspace_fragment>
       }
@@ -245,8 +245,8 @@ function createOrbit(index, axes, planet, periodBase) {
     new THREE.LineBasicMaterial({
       transparent: true,
       depthWrite: false,
-      color: 0x659fbd,
-      opacity: 0.48,
+      color: 0x5bbfea,
+      opacity: 0.52,
     }),
   );
   line.raycast = () => {};
