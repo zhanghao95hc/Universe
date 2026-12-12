@@ -2,6 +2,52 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeHandSettings, dwellMs, previewGesture } from '../src/hand-settings.js';
 import { createGestureFilter, previewPoint } from '../src/gestures.js';
+import { createCalibration } from '../src/hand-calibration.js';
+
+test('五点校准使用实测中心与四角共同覆盖的范围，可正确映射偏移的手位', () => {
+  const calibration = createCalibration();
+  let time = 0;
+  function hold(x, y) {
+    let output;
+    for (let i = 0; i <= 5; i++) {
+      output = calibration.tick({ type: 'point', x, y, now: time });
+      time += 100;
+    }
+    return output;
+  }
+  hold(0.45, 0.42);
+  hold(0.12, 0.11);
+  hold(0.81, 0.13);
+  hold(0.8, 0.73);
+  const { result } = hold(0.13, 0.75);
+  assert.equal(result.reach, 55);
+  const { reach, center } = normalizeHandSettings(result);
+  const mapped = previewPoint({ x: 0.55, y: 0.42 }, 1, 1, reach, center);
+  assert.ok(Math.abs(mapped.x - 0.5) < 1e-6 && Math.abs(mapped.y - 0.5) < 1e-6);
+  assert.deepEqual(previewPoint({ x: 0.88, y: 0.11 }, 1, 1, reach, center), { x: 0, y: 0 });
+  assert.deepEqual(previewPoint({ x: 0.2, y: 0.73 }, 1, 1, reach, center), { x: 1, y: 1 });
+});
+
+test('五点校准拒绝抖动、手势不符、缺帧与方向不符的样本', () => {
+  const calibration = createCalibration();
+  const point = (now, x = 0.5, y = 0.5) => calibration.tick({ type: 'point', x, y, now });
+  point(0);
+  assert.equal(point(100).progress, 0.2);
+  assert.equal(point(200, 0.57).progress, 0);
+  assert.equal(point(500, 0.57).progress, 0);
+  calibration.tick(null);
+  assert.equal(point(550).progress, 0);
+  calibration.tick({ type: 'zoom', x: 0.5, y: 0.5, now: 555 });
+  for (let time = 600; time <= 1100; time += 100) point(time);
+  assert.equal(calibration.step, 1);
+  for (let time = 1200; time <= 2100; time += 100) point(time, 0.9, 0.9);
+  assert.equal(calibration.step, 1);
+  assert.deepEqual(normalizeHandSettings({ reach: 80, center: { x: 0, y: 1 } }).center, {
+    x: 0.4,
+    y: 0.6,
+  });
+  assert.equal(normalizeHandSettings({ center: { x: NaN, y: 0.6 } }).center, undefined);
+});
 
 function landmarks(extended, gap, depth) {
   const h = Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.8, z: 0 }));
@@ -17,12 +63,15 @@ function landmarks(extended, gap, depth) {
 }
 
 test('invalid storage fields fall back independently, values stay on the slider scale', () => {
-  assert.deepEqual(normalizeHandSettings({ reach: 41, pinch: NaN, sensitivity: 138.6, seconds: 99 }), {
-    reach: 45,
-    zoomTravel: 2,
-    sensitivity: 140,
-    seconds: 3,
-  });
+  assert.deepEqual(
+    normalizeHandSettings({ reach: 41, pinch: NaN, sensitivity: 138.6, seconds: 99 }),
+    {
+      reach: 45,
+      zoomTravel: 2,
+      sensitivity: 140,
+      seconds: 3,
+    },
+  );
   assert.deepEqual(normalizeHandSettings(null), {
     reach: 100,
     zoomTravel: 2,
@@ -40,12 +89,15 @@ test('pointer uses a smaller centered input area without moving its neutral poin
 });
 
 test('legacy settings keep the pointer, sensitivity and dwell, ignoring the old pinch threshold', () => {
-  assert.deepEqual(normalizeHandSettings({ reach: 85, seconds: 2.3, sensitivity: 125, pinch: 50 }), {
-    reach: 85,
-    seconds: 2.3,
-    sensitivity: 125,
-    zoomTravel: 2,
-  });
+  assert.deepEqual(
+    normalizeHandSettings({ reach: 85, seconds: 2.3, sensitivity: 125, pinch: 50 }),
+    {
+      reach: 85,
+      seconds: 2.3,
+      sensitivity: 125,
+      zoomTravel: 2,
+    },
+  );
   assert.equal(normalizeHandSettings({ zoomTravel: 3.4 }).zoomTravel, 3.5);
   assert.equal(normalizeHandSettings({ zoomTravel: 15 }).zoomTravel, 5);
 });

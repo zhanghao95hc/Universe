@@ -1,5 +1,5 @@
 import { $ } from './ui.js';
-import { fmt, lightYears, shortName, metric, parsecsToScene } from './exo-atlas.js';
+import { exactPlanet, fmt, lightYears, shortName, metric, parsecsToScene } from './exo-atlas.js';
 import { SUN_X } from './stellar-data.js';
 import { scaleStops, zoomAt, railPosition, railZoom, FIELD_PC, GALAXY_RADIUS } from './galactic-zoom.js';
 import { armAngle } from './galaxy.js';
@@ -44,18 +44,20 @@ function textNode(tag, value) {
   e.textContent = value;
   return e;
 }
-function starButton(h, compact) {
+function starButton(h, compact, planet = null) {
   const button = document.createElement('button');
   button.dataset.system = h.name;
-  button.dataset.aim = h.id;
-  const name = shortName(h);
+  button.dataset.aim = planet ? 'planet:' + planet.name : h.id;
+  const name = planet?.name || shortName(h);
   const count = h.planets.length + ' 颗行星';
   button.setAttribute(
     'aria-label',
-    '进入' + name + (name === h.name ? '' : ' ' + h.name) + '，' + count,
+    planet
+      ? '直达行星 ' + name + '，宿主 ' + shortName(h)
+      : '进入' + name + (name === h.name ? '' : ' ' + h.name) + '，' + count,
   );
   const main = textNode('b', name);
-  if (name !== h.name && !compact) main.append(textNode('small', h.name));
+  if (!planet && name !== h.name && !compact) main.append(textNode('small', h.name));
   const icon = document.createElement('i');
   icon.style.setProperty(
     '--sun',
@@ -70,9 +72,10 @@ function starButton(h, compact) {
             : '#91c6ff',
   );
   const label = document.createElement('span');
-  label.append(main, textNode('small', compact ? count : lightYears(h)));
+  const detail = planet ? shortName(h) + ' · ' + lightYears(h) : lightYears(h);
+  label.append(main, textNode('small', compact ? count : detail));
   button.append(icon, label);
-  if (!compact) button.append(textNode('em', count));
+  if (!compact) button.append(textNode('em', planet ? '直达行星' : count));
   return button;
 }
 
@@ -107,11 +110,11 @@ export function createExplorer({ activate, seekZoom, cancelAim }) {
     distances = $('distances');
   let data,
     view,
-    scaleButtons = [],
     filter = 'near',
-    pageIndex = 0,
+    cursor = 0,
     matched = [],
     aimed;
+  const choices = new Map();
   const size = () => Math.max(2, Math.min(6, Math.floor((panel.clientHeight - 180) / 48)));
   const isOpen = () => !panel.hidden;
   function close() {
@@ -127,9 +130,18 @@ export function createExplorer({ activate, seekZoom, cancelAim }) {
   function drawPage() {
     const n = size();
     const pages = Math.max(1, Math.ceil(matched.length / n));
-    pageIndex = Math.min(pages - 1, Math.max(0, pageIndex));
-    const page = matched.slice(pageIndex * n, (pageIndex + 1) * n);
-    results.replaceChildren(...page.map((h) => starButton(h, false)));
+    const pageIndex = Math.min(pages - 1, Math.floor(cursor / n));
+    const start = pageIndex * n;
+    const page = matched.slice(start, start + n);
+    choices.clear();
+    results.replaceChildren(
+      ...page.map((host, i) => {
+        const planet = exactPlanet(host, input.value);
+        const button = starButton(host, false, planet);
+        choices.set(button.dataset.aim, { host, planet, index: start + i });
+        return button;
+      }),
+    );
     if (!page.length) {
       const other = filter === 'near' ? 0 : data.search(input.value).length;
       if (other) {
@@ -142,14 +154,14 @@ export function createExplorer({ activate, seekZoom, cancelAim }) {
     panel.querySelector('[data-aim=next]').disabled = pageIndex === pages - 1;
     $('pageReadout').textContent = fmt(matched.length) + ' 个 · ' + (pageIndex + 1) + ' / ' + pages;
   }
-  function search() {
+  function search(reset = true) {
     matched = data.search(input.value, filter);
-    pageIndex = 0;
+    if (reset) cursor = 0;
     for (const b of panel.querySelectorAll('.filter-bar button'))
       b.setAttribute('aria-pressed', String(b.dataset.aim === 'filter:' + filter));
     drawPage();
   }
-  input.oninput = search;
+  input.oninput = () => search();
   panel.onkeydown = (e) => {
     if (e.isComposing) return;
     if (e.key === 'Escape') {
@@ -157,9 +169,9 @@ export function createExplorer({ activate, seekZoom, cancelAim }) {
       e.stopPropagation();
       close();
     }
-    if (e.key === 'Enter' && e.target === input && matched.length) {
+    if (e.key === 'Enter' && e.target === input && choices.size) {
       e.preventDefault();
-      activate(matched[0].id);
+      activate(choices.keys().next().value);
     }
   };
   function open(hand = false) {
@@ -167,14 +179,23 @@ export function createExplorer({ activate, seekZoom, cancelAim }) {
     if (isOpen()) return close();
     cancelAim();
     panel.hidden = false;
-    search();
+    search(false);
     if (!hand && matchMedia('(pointer:fine)').matches) input.focus({ preventScroll: true });
+  }
+  function selection(id) {
+    if (!isOpen()) return null;
+    const choice = choices.get(id);
+    // Keep the selected row visible even if the window changed size in detail view.
+    if (choice) cursor = choice.index;
+    return choice;
   }
   function action(id, hand = false) {
     if (id === 'dismiss') close();
     else if (id === 'browse') open(hand);
     else if (id === 'prev' || id === 'next') {
-      pageIndex += id === 'prev' ? -1 : 1;
+      const n = size();
+      const page = Math.floor(cursor / n) + (id === 'prev' ? -1 : 1);
+      cursor = Math.max(0, Math.min(matched.length - 1, page * n));
       drawPage();
     } else if (id.startsWith('filter:')) {
       filter = id.slice(7);
@@ -201,17 +222,18 @@ export function createExplorer({ activate, seekZoom, cancelAim }) {
     $('systemsLink').onclick = () => open();
     $('systemCount').textContent = fmt(data.count) + ' 颗行星';
     dock.replaceChildren(...data.featured.map((h) => starButton(h, true)));
-    scaleButtons = scaleStops.map((r) => {
-      const button = textNode('button', Number.isFinite(r) ? fmt(r) + ' pc' : '银河全景');
-      button.dataset.aim = 'range:' + r;
-      button.title = Number.isFinite(r)
-        ? '以选区或当前视角为中心，取景半径约 ' + fmt(r) + ' 秒差距'
-        : '拉远至银河全景';
-      return button;
-    });
-    $('scaleStops').replaceChildren(...scaleButtons);
     update(view);
   }
+  // The scale is a control for the Galactic disk, independent of the archive.
+  const scaleButtons = scaleStops.map((r) => {
+    const button = textNode('button', Number.isFinite(r) ? fmt(r) + ' pc' : '银河全景');
+    button.dataset.aim = 'range:' + r;
+    button.title = Number.isFinite(r)
+      ? '以选区或当前视角为中心，取景半径约 ' + fmt(r) + ' 秒差距'
+      : '拉远至银河全景';
+    return button;
+  });
+  $('scaleStops').replaceChildren(...scaleButtons);
   let previousStop = -1;
   const rail = $('zoomRail');
   rail.max = scaleStops.length - 1;
@@ -269,6 +291,7 @@ export function createExplorer({ activate, seekZoom, cancelAim }) {
     ) {
       filter = 'near';
       input.value = '';
+      cursor = 0;
     }
     view = next;
     close();
@@ -276,7 +299,7 @@ export function createExplorer({ activate, seekZoom, cancelAim }) {
     $('facts').hidden = !next.system;
     browse.hidden = !map || !data;
     dock.hidden = !data || !!next.focus || next.mode !== 'catalog';
-    distances.hidden = !data || next.mode !== 'overview';
+    distances.hidden = next.mode !== 'overview';
     $('systemsLink').hidden = !map;
     $('skyEntry').hidden = next.mode !== 'overview';
     previousStop = -1;
@@ -299,7 +322,7 @@ export function createExplorer({ activate, seekZoom, cancelAim }) {
         ) {
           return {
             id: b.dataset.aim,
-            name: b.dataset.system || b.getAttribute('aria-label') || b.textContent,
+            name: b.getAttribute('aria-label') || b.dataset.system || b.textContent,
             button: b,
           };
         }
@@ -319,6 +342,8 @@ export function createExplorer({ activate, seekZoom, cancelAim }) {
     load,
     update,
     action,
+    selection,
+    open,
     pick,
     mark,
     close,

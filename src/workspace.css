@@ -1,0 +1,38 @@
+main.exploring { grid-template-columns: minmax(0,1fr); padding: 0; }
+main.exploring > aside, #handMonitor, #viewport:fullscreen #immersive { display: none; }
+#scene[data-view='overview'] #browseSystems { right: calc(var(--gap) + 132px); }
+#scene[data-view='overview'] #skyEntry { right: calc(var(--gap) + 176px); }
+#viewport:fullscreen #scene[data-view='overview'] #browseSystems { right: calc(var(--gap) + 88px); }
+#viewport:fullscreen #scene[data-view='overview'] #skyEntry { right: calc(var(--gap) + 132px); }
+#immersive[aria-pressed='true'] { color: var(--accent); border-color: #20b5c9; }
+main.exploring #handMonitor, #viewport:fullscreen #handMonitor {
+  display: grid; position: absolute; z-index: 5;
+  right: var(--gap); bottom: 112px; padding: 3px;
+  border: 1px solid #29556b; border-radius: 6px; background: #020e1bc9;
+}
+#scene #handMonitor canvas { position: static; width: 138px; height: auto; transform: scaleX(-1); pointer-events: none; }
+#monitorToggle { padding: 7px 9px; font-size: 12px; color: #a6f2ff; }
+#scene:not([data-view='overview']) #handMonitor { bottom: 162px; }
+#scene:has(:is(#navigator,#skyDirectory):not([hidden])) :is(#handMonitor,#unlockRegion),
+#scene.approaching :is(#handMonitor,#unlockRegion) { display: none; }
+#unlockRegion {
+  position: absolute; left: clamp(16px,1.7vw,40px); top: 130px; z-index: 5;
+  border-radius: 4px; border: 1px solid #28798b; background: #021420dc;
+  color: #99f6ff; font-size: 12px; padding: 6px 9px;
+}
+#unlockRegion svg { width: 14px; height: 14px; }
+#unlockRegion:hover { color: #fff; border-color: #6bfaff; }
+#periodNote { color: #ffcf90; line-height: 1.5; margin: 4px 0; }
+#playingRow:has(:disabled) { opacity: .6; cursor: default; }
+#handPointer[data-phase=aim] { border-color: #58fcff; box-shadow: 0 0 12px #00f4ff66; }
+#handPointer[data-phase=ready] { border-color: #ffe793; box-shadow: 0 0 22px #ffbf38; }
+.confirmed-point {
+  position: absolute; pointer-events: none; z-index: 9;
+  border: 2px solid #ffe5a0; border-radius: 50%; width: 30px; height: 30px;
+  animation: ripple-out .36s ease-out both;
+}
+@keyframes ripple-out {
+  from { transform: translate(-50%,-50%); }
+  to { transform: translate(-50%,-50%) scale(3); opacity: 0; }
+}
+@media (max-width: 1050px) { #immersive { display: none; } }

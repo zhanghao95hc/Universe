@@ -69,7 +69,11 @@ test('zoom starts from a stable palm, ignores sideways motion and changes direct
   const ready = frame(330, 0, -0.08);
   assert.equal(ready.type, 'zoom');
   assert.equal(ready.dy, 0);
-  for (const event of [frame(390, 0.11, -0.082), frame(460, 0.21, -0.071), frame(530, 0.26, -0.09)]) {
+  for (const event of [
+    frame(390, 0.11, -0.082),
+    frame(460, 0.21, -0.071),
+    frame(530, 0.26, -0.09),
+  ]) {
     assert.equal(event.dy, 0);
     assert.equal(event.dx, 0);
   }
@@ -108,6 +112,40 @@ test('rapid pose changes, lost frames and a returning hand cannot replay zoom mo
 test('pointer follows a mirrored, cropped camera preview', () => {
   assert.deepEqual(previewPoint({ x: 0.25, y: 0.3 }, 2, 1), { x: 1, y: 0.3 });
   assert.deepEqual(previewPoint({ x: 0.25, y: 0.75 }, 1, 2), { x: 0.75, y: 1 });
+});
+
+test('停稳后恢复缩放启动距离，不因同向小幅漂移继续放大', () => {
+  const filter = createGestureFilter();
+  const h = pose([1, 0, 0, 1]);
+  const move = (ms, y) =>
+    filter.update(
+      h.map((p) => ({ ...p, y: p.y - y })),
+      h,
+      ms,
+      1,
+      1,
+      { zoomTravel: 5 },
+    ).dy;
+  for (let ms = 0; ms <= 200; ms += 50) move(ms, 0);
+  assert.ok(move(250, 0.09) < 0);
+  for (let ms = 300; ms <= 600; ms += 50) move(ms, 0.09);
+  for (let ms = 650; ms <= 1200; ms += 50) assert.equal(move(ms, 0.105), 0);
+  assert.ok(move(1250, 0.19) < 0);
+});
+
+test('持续缓慢缩放不被静止保护截断', () => {
+  const filter = createGestureFilter();
+  const h = pose([1, 0, 0, 1]);
+  filter.update(h, h, 0);
+  filter.update(h, h, 200);
+  for (let ms = 250; ms <= 2400; ms += 50) {
+    const { dy } = filter.update(
+      h.map((p) => ({ ...p, y: p.y - 0.04 - ms / 25000 })),
+      h,
+      ms,
+    );
+    assert.ok(dy < 0);
+  }
 });
 
 test('debounces changes, ignores tremor and drops stale deltas after tracking loss', () => {

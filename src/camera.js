@@ -25,7 +25,15 @@ const edges = [
   [0, 17],
 ];
 
-async function loadDetector() {
+async function loadDetector(threaded = true) {
+  if (threaded && globalThis.Worker && globalThis.createImageBitmap && globalThis.OffscreenCanvas) {
+    try {
+      const { startHandThread } = await import('./hand-thread.js');
+      return await startHandThread();
+    } catch {
+      // Older embedded browsers may lack WASM in workers.
+    }
+  }
   const { FilesetResolver, HandLandmarker } = await import('@mediapipe/tasks-vision');
   const base = import.meta.env.BASE_URL + 'vision';
   const vision = await FilesetResolver.forVisionTasks(base);
@@ -142,36 +150,45 @@ export function createHandCamera({ video, canvas, onState, onGesture }, createDe
       lastFrame = -Infinity,
       lastSeen = performance.now(),
       cleared = false;
+    let busy = false;
+    async function analyze(now) {
+      busy = true;
+      try {
+        const result = await active.detector.detectForVideo(video, now);
+        if (session !== active || performance.now() - now > 240 || document.hidden) return;
+        cleared = false;
+        lastSeen = now;
+        const hand = result.landmarks[0];
+        const aspect = video.videoWidth / video.videoHeight;
+        const preview = video.clientWidth && video.clientHeight ? video.clientWidth / video.clientHeight : aspect;
+        const event = filter.update(hand, result.worldLandmarks?.[0], now, aspect, preview, handSettings());
+        drawLandmarks(ctx, video, event ? hand : null, event?.type);
+        onGesture(event);
+      } catch {
+        if (session !== active) return;
+        if (active.detector.threaded) {
+          active.detector.close();
+          try {
+            const local = await loadDetector(false);
+            if (session !== active) local.close();
+            else active.detector = local;
+            return;
+          } catch { /* Report the error below. */ }
+        }
+        if (session === active) finish('error', '手势识别中断，请重新开启摄像头');
+      } finally {
+        busy = false;
+      }
+    }
     const frame = (now) => {
       if (session !== active) return;
       // Ignore duplicates and leave render time for the 3D scene.
-      if (video.readyState >= 2 && video.currentTime !== lastVideo && now - lastFrame >= 1000 / 30 - 1) {
+      if (!busy && video.readyState >= 2 && video.currentTime !== lastVideo && now - lastFrame >= 1000 / 30 - 1) {
         lastVideo = video.currentTime;
         lastFrame = now;
-        lastSeen = now;
-        cleared = false;
-        let result;
-        try {
-          result = active.detector.detectForVideo(video, now);
-        } catch {
-          finish('error', '手势识别中断，请重新开启摄像头');
-          return;
-        }
-        const hand = result.landmarks[0];
-        const aspect = video.videoWidth / video.videoHeight;
-        const preview =
-          video.clientWidth && video.clientHeight ? video.clientWidth / video.clientHeight : aspect;
-        const event = filter.update(
-          hand,
-          result.worldLandmarks?.[0],
-          now,
-          aspect,
-          preview,
-          handSettings(),
-        );
-        drawLandmarks(ctx, video, event ? hand : null, event?.type);
-        onGesture(event);
-      } else if (now - lastSeen > 8000) {
+        void analyze(now);
+      }
+      if (now - lastSeen > 8000) {
         finish('error', '摄像头画面已中断，请重新开启');
         return;
       } else if (!cleared && now - lastSeen > 240) {

@@ -57,11 +57,22 @@ export function createDwell(duration = 1500) {
   let key,
     start,
     previous,
+    paused = false,
     latched = false;
   function clear() {
     key = null;
     start = previous = undefined;
-    latched = false;
+    paused = latched = false;
+  }
+  // Only the pointing controller opts into a pause. A missing frame can
+  // never advance the clock, even if the next sample hits the same target.
+  function pause(now) {
+    if (!key || latched || now - previous > 200 || now < previous) {
+      clear();
+      return false;
+    }
+    paused = true;
+    return true;
   }
   function tick(id, now) {
     if (!id) {
@@ -69,16 +80,63 @@ export function createDwell(duration = 1500) {
       return { progress: 0, fire: false };
     }
     if (latched) return { progress: 1, fire: false };
-    if (key !== id || now - previous > 250 || now < previous) {
+    if (key !== id || now - previous > (paused ? 200 : 250) || now < previous) {
       key = id;
       start = now;
-    }
+    } else if (paused) start += now - previous;
+    paused = false;
     previous = now;
     const progress = Math.min(1, (now - start) / duration);
     latched = progress === 1;
     return { progress, fire: latched };
   }
-  return { tick, clear };
+  return { tick, clear, pause };
+}
+
+// Keep a fired control locked across a transient loss or change of scene.
+// A separate cancel clears only the pending countdown, e.g. during a flight.
+export function createPointDwell(duration) {
+  const hold = createDwell(duration);
+  let last, activated;
+  function cancel() {
+    hold.clear();
+    last = null;
+  }
+  function clear() {
+    cancel();
+    activated = null;
+  }
+  function pause(now, point) {
+    if (!last) return false;
+    const moved =
+      point && Math.hypot((point.x - last.x) * point.width, (point.y - last.y) * point.height) > 24;
+    if (moved || !hold.pause(now)) {
+      cancel();
+      return false;
+    }
+    last.paused = true;
+    return true;
+  }
+  function tick(key, now, point) {
+    const { x, y, width, height, control } = point;
+    if (activated) {
+      if (!releasedAim(activated, key, x, y, width, height)) {
+        return { blocked: true, progress: 0, fire: false };
+      }
+      clear();
+    }
+    if (!key && pause(now, point)) return { paused: true, progress: last.progress, fire: false };
+    // A returning finger on the far side of a large control starts over.
+    if (last?.paused) pause(now, point);
+    const result = hold.tick(key, now);
+    last = key ? { x, y, progress: result.progress } : null;
+    if (result.fire) {
+      activated = { key, x, y, control: control || key === 'back' || key === 'separate' };
+      cancel();
+    }
+    return result;
+  }
+  return { tick, pause, cancel, clear };
 }
 export function fitDistance(radius, aspect, fov = 38) {
   return radius / Math.sin(Math.atan(Math.tan((fov * Math.PI) / 360) * Math.min(1, aspect)));

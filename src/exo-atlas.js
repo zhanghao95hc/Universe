@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { toGalaxyPosition } from './stellar-data.js';
+import { starNames } from './constellation-names.js';
 
 // HYG proper names and their archive host identifiers. Do not guess by proximity.
 const pairs = [
@@ -12,7 +13,8 @@ const pairs = [
 const aliases = new Map(pairs.map(([name, en, cn]) => [name, { en, cn }]));
 export const exoId = (name) => 'exo:' + name;
 export const preferred = ['Proxima Cen', 'TRAPPIST-1', 'KOI-351'];
-export const shortName = (h) => (h.name === 'KOI-351' ? 'Kepler-90' : aliases.get(h.name)?.cn || h.name);
+export const shortName = (h) =>
+  h.name === 'KOI-351' ? 'Kepler-90' : h.starName || aliases.get(h.name)?.cn || h.name;
 export const lightYears = (h) =>
   h.dist == null
     ? '距离未知'
@@ -43,13 +45,38 @@ const clean = (s) =>
 export function buildAtlas(data) {
   const aliasesByStar = new Map();
   const hosts = new Map();
+  // Match the sky's exact HIP rule. A shared identifier cannot disambiguate
+  // multiple hosts in a binary system.
+  const hipCounts = new Map();
+  for (const { hip } of data.systems)
+    if (hip) hipCounts.set(hip, (hipCounts.get(hip) || 0) + 1);
   const all = data.systems
     .map((h) => {
       const alias = aliases.get(h.name);
-      const key = [h.name, alias?.cn, alias?.en, h.hip, h.hd, ...h.planets.map((p) => p.name)]
-        .filter(Boolean)
-        .map(clean);
-      const item = { ...h, id: exoId(h.name), position: positionFor(h), key, alias };
+      const hip = /^HIP (\d+)$/.exec(h.hip)?.[1];
+      const starName = hip && hipCounts.get(h.hip) === 1 ? starNames[hip] : undefined;
+      const hostKeys = new Set(
+        [h.name, starName, alias?.cn, alias?.en, h.hip, h.hd].filter(Boolean).map(clean),
+      );
+      // Some planets have an archive name unrelated to the host's designation.
+      // Keep the original name as the scene id while indexing common aliases.
+      const names = new Map();
+      for (const planet of h.planets) {
+        if (!planet.letter) continue;
+        const letter = clean(planet.letter);
+        for (const prefix of hostKeys) names.set(prefix + letter, planet);
+      }
+      for (const planet of h.planets) names.set(clean(planet.name), planet);
+      for (const name of hostKeys) names.delete(name);
+      const item = {
+        ...h,
+        id: exoId(h.name),
+        position: positionFor(h),
+        key: [...hostKeys, ...names.keys()],
+        planetNames: names,
+        starName,
+        alias,
+      };
       hosts.set(item.id, item);
       if (alias) aliasesByStar.set(alias.en, item);
       return item;
@@ -59,11 +86,13 @@ export function buildAtlas(data) {
   const featured = preferred.map((n) => hosts.get(exoId(n))).filter(Boolean);
   const byCount = [...all].sort((a, b) => b.planets.length - a.planets.length);
   function search(query = '', filter = 'near') {
-    const q = clean(query.trim());
+    const typed = query.trim();
+    const q = clean(typed);
     const pool = filter === 'multi' ? byCount : all;
     const result = [],
       starts = [],
-      exact = [];
+      exact = [],
+      literal = [];
     for (const h of pool) {
       if (
         (filter === 'multi' && h.planets.length < 2) ||
@@ -72,13 +101,20 @@ export function buildAtlas(data) {
       )
         continue;
       if (!q) result.push(h);
-      else if (h.key.includes(q)) exact.push(h);
-      else if (h.key.some((k) => k.startsWith(q))) starts.push(h);
+      // Case distinguishes the planet 55 Cnc b from the host 55 Cnc B.
+      else if (h.key.includes(q)) {
+        if (h.name === typed || h.planets.some((p) => p.name === typed)) literal.push(h);
+        else exact.push(h);
+      } else if (h.key.some((k) => k.startsWith(q))) starts.push(h);
       else if (h.key.some((k) => k.includes(q))) result.push(h);
     }
-    return exact.concat(starts, result);
+    return literal.concat(exact, starts, result);
   }
   return { ...data, all, placed, featured, hosts, aliasesByStar, search };
+}
+
+export function exactPlanet(host, query) {
+  return host.planetNames.get(clean(query)) || null;
 }
 
 // One point buffer per atlas, ordered by distance. All positions use the same
@@ -162,7 +198,7 @@ export function createHostLayer(atlas) {
     priority: (featured.has(host.name) ? 20 : 0) + host.planets.length + ((index * 0.618034) % 1),
     brightness: 0,
     kind: 'catalog-star system-star',
-    aria: '进入' + host.name,
+    aria: '进入' + shortName(host),
   }));
   // Keep a stable priority so a tiny camera movement won't reshuffle names.
   const ranked = [...markerList].sort((a, b) => b.priority - a.priority);

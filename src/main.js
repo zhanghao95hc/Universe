@@ -3,15 +3,16 @@ import '@fontsource/ibm-plex-mono/latin-500.css';
 import './style.css';
 import { mountUI, $, drawIcons } from './ui.js';
 import { createHandCamera } from './camera.js';
-import { createDwell, releasedAim, stars } from './navigation.js';
+import { createDwell, createPointDwell, stars } from './navigation.js';
 import { createStudio } from './studio.js';
 import { showHandSettings, previewGesture, dwellMs } from './hand-settings.js';
 import './hand-settings.css';
 import './console.css';
 import './sky.css';
+import { setupWorkspace, updatePlayback } from './workspace.js';
 
 mountUI();
-let dwell = createDwell(dwellMs());
+let dwell = createPointDwell(dwellMs());
 const resetHold = createDwell(700);
 const timing = (s) => s.replaceAll('1.5 秒', dwellMs() / 1000 + ' 秒');
 const pointer = $('handPointer');
@@ -21,7 +22,7 @@ let current,
   noticeTimer,
   activeHand,
   startPointer,
-  activated = false;
+  handLossTimer;
 const select = (el, state) => el.setAttribute('aria-pressed', String(state));
 const buttons = document.querySelectorAll('.model');
 const text = (el, value) => {
@@ -80,6 +81,7 @@ function onView(view) {
   $('explosion').hidden = !view.canExplode;
   $('separate').hidden = !view.canExplode;
   $('orbitsRow').hidden = $('playingRow').hidden = !solar || !!focus;
+  updatePlayback(solar && !focus ? system : null);
   $('wireframeRow').hidden = map;
   $('labelsRow').hidden = isModel || !!focus;
   select($('overview'), mode === 'overview');
@@ -88,7 +90,10 @@ function onView(view) {
   $('findStar').value = near && focus ? focus.id : '';
   if (solar) {
     $('findPlanet').replaceChildren(new Option(system ? '系统全景' : '太阳系全景', ''));
-    for (const body of studio.bodies()) $('findPlanet').add(new Option(body.name, body.id));
+    for (const body of studio.bodies()) {
+      const label = system && body.id === 'host' ? view.systemName : body.name;
+      $('findPlanet').add(new Option(label, body.id));
+    }
     $('findPlanet').value = focus?.id || '';
   }
   text(
@@ -110,8 +115,9 @@ function onView(view) {
   text($('zoomHint'), mode === 'overview' ? '上移放大选区，下移缩小' : '上移放大，下移缩小');
   const crumbs = isModel ? [['model', $('sceneTitle').textContent]] : [['overview', '银河系']];
   if (near || (solar && returnTo === 'catalog')) crumbs.push(['catalog', '近邻星表']);
-  if (sky || (solar && returnTo === 'sky')) crumbs.push(['sky', '星座']);
-  if (solar) crumbs.push(['solar', system?.name || '太阳系']);
+  if (sky || view.skyName) crumbs.push(['sky', view.skyName || '星座']);
+  if (view.fromDirectory) crumbs.push(['directory', '系统目录']);
+  if (solar) crumbs.push(['solar', view.systemName]);
   if (focus) crumbs.push(['detail', system ? focus.planet?.letter || '恒星' : focus.name]);
   $('trail').replaceChildren();
   for (const [index, [id, label]] of crumbs.entries()) {
@@ -125,6 +131,7 @@ function onView(view) {
     item.onclick = () => {
       if (item.tagName !== 'BUTTON') return;
       if (id === mode) studio.back();
+      else if (id === 'directory') studio.backToMap(true);
       else if (solar && id === returnTo) studio.backToMap();
       else navigate(id);
     };
@@ -149,7 +156,7 @@ function navigate(mode) {
   else studio.setView(mode);
 }
 function cancelAim() {
-  dwell.clear();
+  dwell.cancel();
   pointer.hidden = true;
   studio?.mark(null);
 }
@@ -167,11 +174,21 @@ function toggleExplosion() {
 }
 function handEvent(event) {
   if (!studio) return;
+  if (event && handLossTimer !== undefined) {
+    clearTimeout(handLossTimer);
+    handLossTimer = undefined;
+  } else if (!event && cameraState === 'running' && handLossTimer === undefined) {
+    // Schedule once, including a frozen stream that sends a single null.
+    handLossTimer = setTimeout(() => {
+      dwell.clear();
+      studio.clearRegion(true);
+    }, 2400);
+  }
   if (previewGesture(event)) {
     cancelAim();
     studio.clearRegion();
     resetHold.clear();
-    activated = false;
+    dwell.clear();
     return;
   }
   const type = event?.type;
@@ -183,9 +200,12 @@ function handEvent(event) {
   if (type !== 'reset') resetHold.clear();
   const modal = document.querySelector('dialog[open]');
   if (modal) studio.clearRegion();
-  if (type !== 'point' || modal) {
-    if (!pointer.hidden || activated) cancelAim();
-    activated = false;
+  const uncertain = !event || type === 'unknown';
+  if (modal || (type !== 'point' && !uncertain)) {
+    if (!pointer.hidden) cancelAim();
+    dwell.clear();
+  } else if (uncertain && !pointer.hidden && !dwell.pause(event?.now ?? performance.now())) {
+    cancelAim();
   }
   if (
     modal ||
@@ -193,8 +213,14 @@ function handEvent(event) {
     ((!$('navigator').hidden || !$('skyDirectory').hidden) && type !== 'point')
   )
     return;
-  if (!event || type === 'unknown') {
-    report(!event ? '将一只手放入摄像头画面' : '正在识别手势…');
+  if (uncertain) {
+    report(
+      !pointer.hidden
+        ? '暂停计时 · 请保持指向'
+        : !event
+          ? '将一只手放入摄像头画面'
+          : '正在识别手势…',
+    );
     return;
   }
   const { x, y, dx, dy, now } = event;
@@ -205,28 +231,36 @@ function handEvent(event) {
     const hit = studio.pick(x, y, true);
     // Both the named HYG label and the NASA point refer to the same host.
     const key = hit?.isMesh ? null : hit?.host?.id || hit?.id;
-    if (activated) {
-      if (releasedAim(activated, key, x, y, studio.canvas.clientWidth, studio.canvas.clientHeight)) {
-        activated = false;
-        dwell.clear();
-      } else {
-        pointer.style.setProperty('--progress', '0deg');
-        report('请先移开食指，再选择目标');
-        return;
-      }
+    const { progress, fire, blocked, paused } = dwell.tick(key, now, {
+      x,
+      y,
+      width: studio.canvas.clientWidth,
+      height: studio.canvas.clientHeight,
+      control: !!hit?.button,
+    });
+    pointer.style.setProperty('--progress', 360 * progress + 'deg');
+    pointer.dataset.phase = progress > .8 ? 'ready' : progress >= .3 ? 'hold' : 'aim';
+    if (blocked || paused) {
+      report(blocked ? '请先移开食指，再选择目标' : '暂停计时 · 请保持指向');
+      return;
     }
     const aimingRegion = studio.pointRegion(x, y, hit);
-    const { progress, fire } = dwell.tick(key, now);
-    pointer.style.setProperty('--progress', 360 * progress + 'deg');
     studio.mark(hit, progress);
     if (hit) report(hit.name + (key ? ' · 保持指向 ' + Math.floor(progress * 100) + '%' : ' · 已选中'));
     else if (aimingRegion) report('已指向星区 · 保持食指伸直，再伸出小指上移放大');
     else report();
     if (fire) {
-      activated = { key, x, y, control: !!hit?.button || key === 'back' };
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const pulse = document.createElement('i');
+        pulse.className = 'confirmed-point';
+        pulse.style.left = pointer.style.left;
+        pulse.style.top = pointer.style.top;
+        pointer.after(pulse);
+        setTimeout(() => pulse.remove(), 370);
+      }
+      cancelAim();
       if (key === 'separate') toggleExplosion();
       else studio.activate(key, true);
-      pointer.hidden = true;
     }
   } else if (type === 'reset') {
     const { fire, progress } = resetHold.tick('reset', now);
@@ -243,6 +277,10 @@ function handEvent(event) {
 }
 function cameraStatus({ state, message }) {
   if (state !== 'running') {
+    clearTimeout(handLossTimer);
+    handLossTimer = undefined;
+    dwell.clear();
+    if (!pointer.hidden) cancelAim();
     studio?.clearRegion();
     activeHand = undefined;
     document.querySelector('.gesture.active')?.classList.remove('active');
@@ -289,11 +327,11 @@ const hand = createHandCamera({
 $('calibrate').onclick = () => {
   cancelAim();
   resetHold.clear();
-  activated = false;
+  dwell.clear();
   showHandSettings();
 };
 window.addEventListener('handsettings', (e) => {
-  dwell = createDwell(dwellMs());
+  dwell = createPointDwell(dwellMs());
   onView(current);
   report();
   notify(e.detail?.persisted === false ? '本机存储受限，设置仅在本次生效' : '单手设置已保存');
@@ -365,6 +403,7 @@ $('plus').onclick = () => studio.zoom(0.8);
 $('minus').onclick = () => studio.zoom(1.25);
 $('screenshot').onclick = () => studio.save();
 const viewport = $('viewport');
+const workspace = setupWorkspace();
 // Keep one live region. In full screen the browser only exposes children
 // of the viewport, and on a phone feedback needs to stay beside the scene.
 const desktop = matchMedia('(min-width: 1051px)');
@@ -453,6 +492,8 @@ if (studio) {
     else if (k === '-') studio.zoom(1 / 0.85);
     else if (k === 'r') reset();
     else if (k === 'f') fullscreen();
+    else if (k === 'i' && !e.repeat) $('immersive').click();
+    else if (k === 'u' && !$('unlockRegion').hidden) studio.clearRegion();
     else if (k === 'escape' && !document.fullscreenElement) studio.back();
     else if (k === 'e' && current.isModel && !e.repeat) toggleExplosion();
     else return;
@@ -462,6 +503,7 @@ if (studio) {
 if (import.meta.hot)
   import.meta.hot.dispose(() => {
     desktop.removeEventListener('change', placeStatus);
+    workspace.dispose();
     hand.dispose();
     studio?.dispose();
   });

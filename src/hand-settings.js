@@ -1,3 +1,6 @@
+import { inputCenter } from './gestures.js';
+import { calibrationTargets, createCalibration } from './hand-calibration.js';
+
 const KEY = 'nexus.hand.v1';
 const controls = [
   ['reach', '指针活动范围', 45, 100, 5, 100, '调小后，手移动较短距离就能触达屏幕边缘。'],
@@ -21,6 +24,9 @@ export function normalizeHandSettings(value) {
     const rounded = Number.isFinite(raw) ? Math.round(raw / step) * step : initial;
     result[id] = +Math.max(min, Math.min(max, rounded)).toFixed(1);
   }
+  if (Number.isFinite(value?.center?.x) && Number.isFinite(value?.center?.y)) {
+    result.center = inputCenter(result.reach, value.center);
+  }
   return result;
 }
 
@@ -34,7 +40,11 @@ function load() {
 
 let saved = load(),
   preview;
-export const handSettings = () => (preview?.dialog.open ? preview.draft : saved);
+export function handSettings() {
+  if (!preview?.dialog.open) return saved;
+  // Measure raw camera positions without retaining a previous correction.
+  return preview.calibration ? { ...preview.draft, reach: 100, center: undefined } : preview.draft;
+}
 export const dwellMs = () => Math.round(saved.seconds * 1000);
 const poseNames = {
   open: '张开手掌',
@@ -80,11 +90,43 @@ export function previewGesture(event) {
   pose.textContent = poseNames[gesture] || '等待单手进入画面';
   const pointing = gesture === 'point';
   dot.hidden = !pointing;
-  let message = '伸出食指，尝试对准中央圆环。';
   if (pointing) {
     dot.style.left = event.x * 100 + '%';
     dot.style.top = event.y * 100 + '%';
-    const offset = Math.hypot((event.x - 0.5) * board.clientWidth, (event.y - 0.5) * board.clientHeight);
+  }
+  if (p.calibration) {
+    const { progress, name, result } = p.calibration.tick(event);
+    if (result) {
+      p.finish(result);
+      return true;
+    }
+    const step = p.calibration.step;
+    const [, sx, sy] = calibrationTargets[step];
+    const center = p.calibration.center;
+    const position = (axis, sign) =>
+      100 * Math.max(0.14, Math.min(0.86, (center?.[axis] ?? 0.5) + sign * 0.35)) + '%';
+    target.style.left = position('x', sx);
+    target.style.top = position('y', sy);
+    target.style.setProperty('--completed', progress * 360 + 'deg');
+    feedback.textContent =
+      step +
+      1 +
+      '/5 · ' +
+      name +
+      '　' +
+      (progress
+        ? '保持不动 ' + Math.round(progress * 100) + '%'
+        : step
+          ? '向' + name + '舒适伸展，停稳半秒。无需碰到圆环。'
+          : '食指自然指向中间，停稳半秒。');
+    return true;
+  }
+  let message = '伸出食指，尝试对准中央圆环。';
+  if (pointing) {
+    const offset = Math.hypot(
+      (event.x - 0.5) * board.clientWidth,
+      (event.y - 0.5) * board.clientHeight,
+    );
     const centered = offset < 23;
     if (!centered || event.now - p.last > 250) p.start = null;
     if (centered) p.start ??= event.now;
@@ -136,7 +178,13 @@ export function showHandSettings() {
           <span class="hs-pose">摄像头未开启</span>
         </div>
         <p class="hs-feedback"></p>
-        <button id="hsCamera"></button>
+        <div class="hs-buttons">
+          <button id="hsCamera"></button>
+          <button id="hsCalibrate" disabled>五点自动校准</button>
+        </div>
+        <div class="hs-result" hidden>
+          <span role="status"></span><button id="hsUndo">撤销</button>
+        </div>
         <p class="hs-note">校准时暂停场景操作。本机只保存参数。</p>
       </div>
       <div class="hs-fields">
@@ -180,12 +228,46 @@ export function showHandSettings() {
       el('output[for="hs-' + id + '"]').value =
         id === 'seconds' ? p.draft[id].toFixed(1) + ' 秒' : p.draft[id] + '%';
     }
-    el('.hs-boundary').style.inset = (100 - p.draft.reach) / 2 + '%';
+    const { reach, center } = p.draft;
+    const origin = inputCenter(reach, center);
+    Object.assign(el('.hs-boundary').style, {
+      left: origin.x * 100 - reach / 2 + '%',
+      top: origin.y * 100 - reach / 2 + '%',
+      width: reach + '%',
+      height: reach + '%',
+    });
+    el('.hs-result').hidden = !p.undo;
+    el('.hs-result span').textContent = p.undo ? '已试用校准 · 范围 ' + reach + '%' : '';
     p.start = null;
   }
+  function sampling(active) {
+    p.calibration = active ? createCalibration() : null;
+    el('#hsCalibrate').textContent = active ? '取消校准' : '五点自动校准';
+    el('#hsCalibrate').setAttribute('aria-pressed', String(active));
+    el('#hsSave').disabled = active;
+    el('.hs-boundary').hidden = active;
+    p.board.classList.toggle('hs-sampling', active);
+    for (const input of dialog.querySelectorAll('input')) input.disabled = active;
+    p.target.style.removeProperty('left');
+    p.target.style.removeProperty('top');
+    p.target.style.setProperty('--completed', '0deg');
+    p.start = null;
+    p.feedback.textContent = active
+      ? '1/5 · 中心　食指自然指向中间，停稳半秒。'
+      : '伸出食指，尝试对准中央圆环。';
+    el('.hs-result').hidden = active || !p.undo;
+  }
+  p.finish = (result) => {
+    p.undo = { reach: p.draft.reach, center: p.draft.center };
+    Object.assign(p.draft, result);
+    sampling(false);
+    syncFields();
+  };
   function syncCamera() {
     const state = cameraButton.dataset.state || 'idle';
     const running = state === 'running';
+    el('#hsCalibrate').disabled = !running;
+    if (!running && p.calibration) sampling(false);
     el('#hsCamera').textContent = {
       idle: '开启摄像头',
       error: '重新连接',
@@ -199,7 +281,9 @@ export function showHandSettings() {
     } else {
       p.draw.clearRect(0, 0, p.draw.canvas.width, p.draw.canvas.height);
       p.dot.hidden = true;
-      p.pose.textContent = { idle: '摄像头未开启', error: '摄像头不可用', loading: '正在连接' }[state];
+      p.pose.textContent = { idle: '摄像头未开启', error: '摄像头不可用', loading: '正在连接' }[
+        state
+      ];
       p.feedback.textContent =
         state === 'idle'
           ? '开启摄像头可实时试用，也可直接调整参数。'
@@ -209,6 +293,12 @@ export function showHandSettings() {
   const observer = new MutationObserver(syncCamera);
   observer.observe(cameraButton, { attributes: true, attributeFilter: ['data-state'] });
   el('#hsCamera').onclick = () => cameraButton.click();
+  el('#hsCalibrate').onclick = () => sampling(!p.calibration);
+  el('#hsUndo').onclick = () => {
+    Object.assign(p.draft, p.undo);
+    p.undo = null;
+    syncFields();
+  };
   for (const input of dialog.querySelectorAll('input')) {
     input.oninput = () => {
       p.draft[input.name] = input.valueAsNumber;
@@ -216,6 +306,8 @@ export function showHandSettings() {
     };
   }
   el('#hsReset').onclick = () => {
+    if (p.calibration) sampling(false);
+    p.undo = null;
     p.draft = normalizeHandSettings();
     syncFields();
   };

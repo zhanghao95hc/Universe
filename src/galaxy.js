@@ -397,6 +397,9 @@ export function createGalaxy({ onCatalog = () => {}, onStars } = {}) {
     get sunStrength() {
       return uniforms.sunStrength.value;
     },
+    animate(time) {
+      uniforms.time.value = time;
+    },
     update,
     dispose,
   };

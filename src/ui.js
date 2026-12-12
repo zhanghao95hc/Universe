@@ -31,6 +31,7 @@ import {
   CalendarDays,
   Upload,
   Waypoints,
+  PanelLeftClose,
 } from 'lucide';
 import { handSymbols } from './hand-symbols.js';
 
@@ -66,6 +67,7 @@ const icons = {
   CalendarDays,
   Upload,
   Waypoints,
+  PanelLeftClose,
 };
 export const $ = (id) => document.getElementById(id);
 export function drawIcons() {
@@ -121,13 +123,18 @@ export function mountUI() {
  </aside>
  <section id="viewport" aria-label="三维交互视图">
   <div class="viewport-head"><nav id="trail" aria-label="星图导航"></nav>
-   <div class="tools">${tool('screenshot', 'camera', '保存三维画面')}${tool('fullscreen', 'maximize', '全屏')}</div>
+   <div class="tools">${tool('immersive', 'panel-left-close', '沉浸探索 (I)')}${tool('screenshot', 'camera', '保存三维画面')}${tool('fullscreen', 'maximize', '全屏')}</div>
   </div>
   <div id="scene">
    <div class="scene-label"><small id="eyebrow"></small><h1 id="sceneTitle"></h1><span id="subtitle"></span>
     <div id="regionCoords" aria-label="取景中心相对银心的示意坐标，单位秒差距"></div>
    </div>
    <div id="targets"></div><div id="regionAim" aria-hidden="true" hidden></div><div id="handPointer" hidden></div>
+   <button id="unlockRegion" title="解除选区 (U)" hidden>${icon('crosshair')}<span>选区已锁定</span>${icon('x')}</button>
+   <div id="handMonitor">
+    <canvas id="skeleton" width="160" height="100" hidden></canvas>
+    <button id="monitorToggle">${icon('video')}<span>开启摄像头</span></button>
+   </div>
    <svg id="diskLocator" viewBox="-52 -52 104 104" role="img" aria-label="银河俯视方位图，白色为银心，金色为太阳，青色为取景中心">
     <circle r="49" fill="#030e1cce" stroke="#285269"/>
     <g fill="none" stroke="#376480" stroke-width=".75">
@@ -217,7 +224,7 @@ export function mountUI() {
     <button class="link" id="systemsLink" disabled>${icon('list')}<span>加载行星系统…</span>${icon('chevron-right')}</button>
     <select id="findPlanet" aria-label="定位天体" hidden></select>
     <div id="explosion"><label for="explode">拆解程度 <output id="explodeValue">0%</output></label><input type="range" id="explode" min="0" max="100" value="0" aria-label="拆解程度"></div>
-    ${toggle('autoRotate', '自动旋转', 'orbit')}${toggle('labels', '天体标记', 'crosshair')}${toggle('orbits', '显示轨道', 'orbit')}${toggle('playing', '行星公转', 'sun')}${toggle('wireframe', '线框模式', 'box')}
+    ${toggle('autoRotate', '自动旋转', 'orbit')}${toggle('labels', '天体标记', 'crosshair')}${toggle('orbits', '显示轨道', 'orbit')}${toggle('playing', '行星公转', 'sun')}<small id="periodNote" hidden></small>${toggle('wireframe', '线框模式', 'box')}
     <button class="secondary" id="reset">${icon('rotate-ccw')}重置视角<kbd>R</kbd></button>
    </div>
   </section>
@@ -240,7 +247,8 @@ export function mountUI() {
     dialog(
       '操作指南',
       `
-  <h3>自由探索银河</h3><p>伸出食指指向任意星区。看到青色准星后，保持食指伸直，再伸出同一只手的小指。预览中两个指尖亮起金环后，整只手上移放大、下移拉远，收起小指停止缩放。未指向时从当前画面中心放大。也可以用滚轮放大光标处，或点选空白星区，再拖动下方滑块连续缩放。点击刻度文字可直达对应范围。选择「银河全景」返回银心。</p>
+  <h3>自由探索银河</h3><p>伸出食指指向任意星区。看到青色准星后，保持食指伸直，再伸出同一只手的小指。预览中两个指尖亮起金环后，整只手上移放大、下移拉远，收起小指停止缩放。按 U 或点击锁定提示解除选区。也可用滚轮放大光标处，或点选空白星区，再拖动下方滑块连续缩放。点击刻度文字可直达对应范围。选择「银河全景」返回银心。</p>
+  <p>按 I 收起或恢复两侧面板，按 F 全屏。摄像头开启时，沉浸模式只显示手部骨架。选择「校准」可按中心和四角的提示调整指针范围。短时丢失跟踪将暂停选择计时，成功后请移开食指。</p>
   <p>想看太阳附近的恒星，短暂指向金色太阳，再伸出小指并上移。想进入系统，保持食指指向太阳或已标记的宿主星 1.5 秒。未收录系统的区域仍可探索，示意星点不会触发进入。</p>
   <p>左上角显示取景中心相对银心的示意坐标，X 轴朝向太阳，Y 轴垂直银盘，Z 轴位于盘面。刻度表示取景半径，单位 pc（秒差距）。放大后的右上角是银盘俯视图，白点代表银心，金点代表太阳，青色圆圈标出当前星区。</p>
   <p>进入系统后，移开食指，再指向行星停留可放大查看。返回时保留原来的位置和倍率。返回、目录、筛选与翻页也支持停留。目录可搜索行星或恒星，缺距离的记录仅在目录中展示。点击「天体数据」查看参数与文献。</p>

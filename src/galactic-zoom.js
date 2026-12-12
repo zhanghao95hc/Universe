@@ -50,12 +50,12 @@ export function createRegionFocus() {
   }
   return {
     preview,
-    aim(point, id, time) {
-      pending = { point: point.clone(), id, time };
+    aim(point, id, time, manual = false) {
+      pending = { point: point.clone(), id, time, manual };
     },
     commit(zoom, now) {
       if (preview(now)) {
-        anchor = { point: pending.point, id: pending.id, zoom };
+        anchor = { point: pending.point, id: pending.id, zoom, manual: pending.manual };
         pending = null;
       }
       return anchor;

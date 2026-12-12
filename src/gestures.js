@@ -40,17 +40,26 @@ export function classifyHand(h) {
 }
 
 // Video and the landmark canvas have the same mirrored object-fit: cover.
-export function previewPoint(p, sourceAspect, previewAspect, reach = 100) {
+export function inputCenter(reach = 100, center) {
+  const margin = reach / 200;
+  const bound = (value) =>
+    Number.isFinite(value) ? Math.max(margin, Math.min(1 - margin, value)) : 0.5;
+  return { x: bound(center?.x), y: bound(center?.y) };
+}
+
+export function previewPoint(p, sourceAspect, previewAspect, reach = 100, center) {
   const ratio = sourceAspect / previewAspect;
   const gain = 100 / reach;
+  const origin = inputCenter(reach, center);
   return {
-    x: clamp(0.5 + (0.5 - p.x) * Math.max(1, ratio) * gain),
-    y: clamp(0.5 + (p.y - 0.5) * Math.max(1, 1 / ratio) * gain),
+    x: clamp(0.5 + (0.5 - origin.x + (0.5 - p.x) * Math.max(1, ratio)) * gain),
+    y: clamp(0.5 + (0.5 - origin.y + (p.y - 0.5) * Math.max(1, 1 / ratio)) * gain),
   };
 }
 
 export function createGestureFilter() {
   let candidate, since, lastTime, pointer, palm, anchor, zoomReady, zoomMoving;
+  let movingY, movingAt;
   const reset = () => {
     candidate = pointer = palm = anchor = undefined;
     zoomReady = zoomMoving = false;
@@ -71,7 +80,7 @@ export function createGestureFilter() {
       center.x += (1 - hand[i].x) / 5;
       center.y += hand[i].y / 5;
     }
-    const tip = previewPoint(hand[8], sourceAspect, previewAspect, settings.reach);
+    const tip = previewPoint(hand[8], sourceAspect, previewAspect, settings.reach, settings.center);
     if (candidate !== type || distance(center, palm) > 0.24) {
       candidate = type;
       zoomReady = zoomMoving = false;
@@ -98,14 +107,28 @@ export function createGestureFilter() {
         palm = { ...center };
         return event;
       }
+      // Measure stillness independently of the output deadband. The filter
+      // continues to emit tiny deltas as it converges on a stationary palm.
+      if (zoomMoving) {
+        if (Math.abs(center.y - movingY) > 0.005) {
+          movingY = center.y;
+          movingAt = now;
+        } else if (now - movingAt >= 350) {
+          anchor.y = palm.y;
+          zoomMoving = false;
+        }
+      }
       const dy = palm.y - anchor.y;
       const deadband = zoomMoving ? 0.005 : (settings.zoomTravel ?? 2) / 100;
       if (Math.abs(dy) > deadband) {
         // Consume just the excess so the first accepted movement never jumps.
         const step = dy - Math.sign(dy) * deadband;
         event.dy = step * sensitivity;
-        if (!zoomMoving) anchor.y = palm.y - Math.sign(dy) * 0.005;
-        else anchor.y += step;
+        if (!zoomMoving) {
+          anchor.y = palm.y - Math.sign(dy) * 0.005;
+          movingY = center.y;
+          movingAt = now;
+        } else anchor.y += step;
         zoomMoving = true;
       }
       return event;

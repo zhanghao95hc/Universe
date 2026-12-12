@@ -5,11 +5,14 @@ import { loadExoplanets } from '../src/exo-data.js';
 import {
   buildAtlas,
   createHostLayer,
+  exactPlanet,
   exoId,
   parsecsToScene,
   positionFor,
   metric,
+  shortName,
 } from '../src/exo-atlas.js';
+import { createExoSystem } from '../src/exo-scene.js';
 import { SUN_X } from '../src/stellar-data.js';
 import { FIELD_PC, GALAXY_RADIUS, MAX_ZOOM } from '../src/galactic-zoom.js';
 import { fitDistance } from '../src/navigation.js';
@@ -38,6 +41,66 @@ test('恒星中文名、HYG 名、行星全名和编号映射到同一档案，�
   assert.equal(metric({ radius: null }, 'radius', 'R'), '');
   assert.equal(metric({ e: 0 }, 'e', '度'), '0 度');
   assert.equal(metric({ mass: 5, limits: { mass: 1 } }, 'mass', '地球'), '≤5 地球');
+});
+test('每颗归档行星都可以用全名直达，宿主本身不应自动聚焦第一颗行星', () => {
+  let count = 0;
+  for (const host of atlas.all) {
+    assert.equal(exactPlanet(host, host.name), null);
+    assert.equal(exactPlanet(host, shortName(host)), null);
+    for (const planet of host.planets) {
+      assert.equal(exactPlanet(host, planet.name), planet, planet.name);
+      count++;
+    }
+  }
+  assert.equal(count, atlas.count);
+});
+test('精确搜索兼容中文、HIP、HD、别名和宿主编号，保留三维模型引用的原始行星名', () => {
+  for (const [query, name] of [
+    [' TRAPPIST1 e ', 'TRAPPIST-1 e'],
+    ['比邻星b', 'Proxima Cen b'],
+    ['Proxima Centauri d', 'Proxima Cen d'],
+    ['HIP 70890 b', 'Proxima Cen b'],
+    ['HD 62509 b', 'HD 62509 b'],
+    ['开普勒90 b', 'KOI-351 b'],
+    ['KOI-351 i', 'Kepler-90 i'],
+    ['天仓五 F', 'tau Cet f'],
+  ]) {
+    const [host] = atlas.search(query);
+    const planet = exactPlanet(host, query);
+    assert.equal(planet?.name, name, query);
+    const system = createExoSystem(host);
+    assert.equal(system.bodies.find((b) => b.planet === planet)?.id, name);
+    system.dispose();
+  }
+  const trappist = atlas.search('TRAPPIST')[0];
+  for (const query of ['', 'TRAPPIST', 'TRAPPIST-1', 'TRAPPIST-1 z']) {
+    assert.equal(exactPlanet(trappist, query), null);
+  }
+  assert.equal(atlas.search('TRAPPIST-1 e', 'unknown').length, 0);
+});
+test('双星系统的宿主 B 与行星 b 大小写精确匹配时分别优先，同时保留另一候选', () => {
+  for (const designation of ['55 Cnc', 'TOI-2267']) {
+    const b = designation + ' b';
+    const B = designation + ' B';
+    const [planetHost, alternate] = atlas.search(b);
+    assert.equal(exactPlanet(planetHost, b)?.name, b);
+    assert.equal(alternate.name, B);
+    assert.equal(atlas.search(B)[0], alternate);
+    assert.equal(exactPlanet(alternate, B), null);
+  }
+});
+test('中文星座名录只关联唯一的 HIP 宿主，重号不得猜测', () => {
+  const [host] = atlas.search('天仓五');
+  assert.equal(host.name, 'tau Cet');
+  assert.equal(shortName(host), '天仓五');
+  const shared = buildAtlas({
+    systems: [
+      { name: 'Star A', hip: 'HIP 8102', planets: [] },
+      { name: 'Star B', hip: 'HIP 8102', planets: [] },
+    ],
+  });
+  assert.equal(shared.search('天仓五').length, 0);
+  assert.equal(shared.search('HIP 8102').length, 2);
 });
 test('距离筛选、星点绘制和无标签指尖选择使用同一份投影', () => {
   const layer = createHostLayer(atlas);

@@ -22,6 +22,8 @@ import {
   approachPose,
 } from './galactic-zoom.js';
 import { createExplorer, describeWorld } from './explorer.js';
+import { createPlaybackClock, frameKind, mountQualityControl } from './render-settings.js';
+import './render-settings.css';
 
 const zero = new T.Vector3();
 const sunPosition = new T.Vector3(SUN_X, 0, 0);
@@ -56,7 +58,9 @@ export function createStudio({ onView, report, notify, cancelAim }) {
   const host = $('scene'),
     canvas = document.createElement('canvas');
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+  const quality = mountQualityControl(document.querySelector('.controls .panel-head'), notify);
+  const clock = createPlaybackClock();
+  renderer.setPixelRatio(quality.sample(performance.now(), false));
   host.prepend(canvas);
   canvas.setAttribute('aria-label', '三维模型，可拖动旋转、滚轮缩放和右键平移');
   const scene = new T.Scene(),
@@ -89,8 +93,9 @@ export function createStudio({ onView, report, notify, cancelAim }) {
   const region = createRegionFocus();
   const reticle = $('regionAim');
   const projected = new T.Vector3();
-  let showRegionUntil = 0,
-    wheelOrigin = null;
+  let wheelOrigin = null;
+  const releaseTarget = $('unlockRegion');
+  releaseTarget.onclick = clearRegion;
   const field = {
     zoom: 1,
     pixelRatio: renderer.getPixelRatio(),
@@ -134,8 +139,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     halted = false,
     elapsed = 0,
     dirty = true;
-  let last = performance.now(),
-    lastDraw = 0,
+  let lastDraw = 0,
     assembly = null,
     fraction = 0;
   const invalidate = () => {
@@ -148,6 +152,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
       model = null;
     }
     if (solar) {
+      clock.reset();
       solar.dispose();
       solar = null;
     }
@@ -159,7 +164,9 @@ export function createStudio({ onView, report, notify, cancelAim }) {
   };
   const isMap = () => mode === 'overview' || mode === 'catalog';
   const itemTitle = () =>
-    focus?.name || system?.name || (mode === 'local' ? localName : headings[mode][1]);
+    system
+      ? focus?.planet?.name || shortName(system)
+      : focus?.name || (mode === 'local' ? localName : headings[mode][1]);
   const reading = () =>
     mode === 'catalog'
       ? catalogState === 'ready'
@@ -380,11 +387,16 @@ export function createStudio({ onView, report, notify, cancelAim }) {
   function present() {
     const [code] = headings[mode];
     $('sceneTitle').textContent = itemTitle();
+    const skyName = mode === 'solar' && returnTo === 'sky' ? sky.name : null;
+    const fromDirectory = mode === 'solar' && !!previousMap?.directory;
     const view = {
       mode,
       focus,
       returnTo,
       system,
+      systemName: system ? shortName(system) : '太阳系',
+      skyName,
+      fromDirectory,
       isModel: !!model,
       canExplode: !!model && model.canExplode !== false,
     };
@@ -400,11 +412,10 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     info.hidden = !focus && !system;
     if (system) {
       $('eyebrow').textContent = focus?.planet ? 'EXOPLANET' : focus ? 'HOST STAR' : 'PLANETARY SYSTEM';
+      const identifier = view.systemName === system.name ? '' : system.name + ' · ';
       $('subtitle').textContent = focus?.planet
-        ? system.name + ' · 行星外观示意'
-        : focus
-          ? '宿主恒星 · 外观示意'
-          : '轨距与大小经过缩放';
+        ? view.systemName + ' · 行星外观示意'
+        : identifier + (focus ? '宿主恒星 · 外观示意' : '轨距与大小经过缩放');
       describeWorld(system, focus);
     } else if (mode === 'overview') {
       explorer.scale(motion.value, orbit.target);
@@ -437,16 +448,12 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     }
     const back = $('back');
     back.hidden = !focus && mode !== 'solar' && mode !== 'catalog' && mode !== 'sky';
-    back.querySelector('span').textContent =
-      mode === 'sky'
-        ? skyOrigin?.mode === 'catalog'
-          ? '返回近邻星表'
-          : '返回星图'
-        : focus && system
-          ? '返回系统全景'
-          : !focus && mode === 'solar' && returnTo === 'overview'
-            ? '返回星图'
-            : '返回' + headings[focus ? mode : mode === 'solar' ? returnTo : 'overview'][1];
+    let parent = headings.overview[1];
+    if (mode === 'sky') parent = skyOrigin?.mode === 'catalog' ? '近邻星表' : '星图';
+    else if (focus) parent = system ? '系统全景' : headings[mode][1];
+    else if (fromDirectory) parent = '系统目录';
+    else if (mode === 'solar') parent = skyName || (returnTo === 'overview' ? '星图' : headings[returnTo][1]);
+    back.querySelector('span').textContent = '返回' + parent;
     const objects = [];
     if (isMap() && !focus) {
       objects.push({
@@ -492,7 +499,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
       for (const body of solar.bodies)
         objects.push({
           id: body.id,
-          name: body.name,
+          name: system && body.id === 'host' ? view.systemName : body.name,
           kind: 'planet',
           label: system ? body.planet?.letter || '恒星' : body.name,
           position: body.mesh.position,
@@ -531,8 +538,9 @@ export function createStudio({ onView, report, notify, cancelAim }) {
       return;
     }
     if (explorer.action(id, hand)) return;
+    const choice = explorer.selection(id);
     const destination =
-      atlas?.hosts.get(id) || (mode === 'catalog' && atlas?.aliasesByStar.get(id)) || null;
+      choice?.host || atlas?.hosts.get(id) || (mode === 'catalog' && atlas?.aliasesByStar.get(id)) || null;
     if (mode === 'sky' && (destination || id === 'solar')) {
       returnTo = 'sky';
       previousMap = null;
@@ -549,10 +557,19 @@ export function createStudio({ onView, report, notify, cancelAim }) {
         const screen = origin && projected.copy(origin).project(eye);
         previousMap = {
           ...mapSnapshot(),
+          directory: choice ? { hand } : null,
           direct:
-            mode === 'overview' &&
-            (!screen || Math.max(Math.abs(screen.x), Math.abs(screen.y), Math.abs(screen.z)) > 1),
+            !!choice?.planet ||
+            (mode === 'overview' &&
+              (!screen || Math.max(Math.abs(screen.x), Math.abs(screen.y), Math.abs(screen.z)) > 1)),
         };
+      }
+      if (choice?.planet) {
+        // Build once and hand setView the very same mesh it will frame.
+        const asset = createExoSystem(destination);
+        const detail = asset.bodies.find((body) => body.planet === choice.planet);
+        setView('solar', detail, false, destination, null, asset);
+        return;
       }
       if (solar || !origin || previousMap.direct || reduce.matches) {
         setView('solar', null, false, destination);
@@ -569,7 +586,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
       const end = eye.position.clone().sub(orbit.target).setLength(0.025).add(start);
       targets.set([]);
       mark(null);
-      report('正在进入' + (destination?.name || '太阳系') + '…');
+      report('正在进入' + (destination ? shortName(destination) : '太阳系') + '…');
       moveTo({ position: end, center: start }, true, () => setView('solar', null, false, destination));
       return;
     }
@@ -597,12 +614,13 @@ export function createStudio({ onView, report, notify, cancelAim }) {
       focus = null;
       present();
       frame(true);
-    } else if (mode === 'solar') backToMap();
+    } else if (mode === 'solar') backToMap(true);
     else if (mode === 'catalog') setView('overview', null, true);
     else if (mode === 'overview' && motion.value > 1.001) seekZoom(1);
   }
-  function backToMap() {
+  function backToMap(reopenDirectory = false) {
     if (mode !== 'solar' || passage) return;
+    if (previousMap?.directory) previousMap.directory.reopen = reopenDirectory;
     if (focus) {
       focus = null;
       present();
@@ -637,6 +655,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
         motion.stop(standard / position.distanceTo(saved.target));
         field.anchorId = saved.anchorId;
       }
+      if (saved.directory?.reopen) explorer.open(saved.directory.hand);
     }
     previousMap = null;
   }
@@ -702,11 +721,16 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     cancelAim();
     canvas.style.cursor = 'grab';
   }
-  function clearRegion() {
+  function clearRegion(handOnly = false) {
+    if (handOnly === true && region.anchor?.manual) {
+      region.cancelPreview();
+      return;
+    }
     region.clear();
+    if (field.anchorId !== null) invalidate();
     field.anchorId = null;
     wheelOrigin = null;
-    showRegionUntil = 0;
+    releaseTarget.hidden = true;
     reticle.hidden = true;
   }
   function pointRegion(x, y, hit, manual = false) {
@@ -720,7 +744,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     if (!manual && motion.active) return false;
     const id = hit?.host?.id || (hit?.id === 'solar' ? 'solar' : null);
     const point = id ? hit.position : mapPoint(eye, orbit.target, x, y);
-    region.aim(point, id, performance.now());
+    region.aim(point, id, performance.now(), manual);
     wheelOrigin = null;
     if (manual) lockRegion();
     return true;
@@ -730,12 +754,14 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     if (!region.preview(now)) return;
     const anchor = region.commit(motion.value, now);
     field.anchorId = anchor.id;
-    showRegionUntil = now + 1800;
+    releaseTarget.hidden = false;
+    releaseTarget.querySelector('span').textContent = anchor.id === 'solar' ? '锁定太阳系'
+      : anchor.id && atlas?.hosts.has(anchor.id) ? '锁定 ' + shortName(atlas.hosts.get(anchor.id)) : '选区已锁定';
     invalidate();
   }
-  function displayRegion(pending, now) {
+  function displayRegion(pending) {
     const pin = pending || region.anchor;
-    const visible = pin && (pending ? !pin.id : motion.active || now < showRegionUntil);
+    const visible = pin && (!pending || !pin.id);
     if (!visible || explorer.isOpen()) {
       if (!reticle.hidden) reticle.hidden = true;
       return;
@@ -930,8 +956,8 @@ export function createStudio({ onView, report, notify, cancelAim }) {
   function transform(type, dx, dy) {
     if (mode === 'sky') return sky.transform(type, dx, dy);
     if (flight || passage) return;
-    if (mode === 'overview' && type === 'zoom') lockRegion();
     if (!dx && !dy) return;
+    if (mode === 'overview' && type === 'zoom') lockRegion();
     if (type === 'zoom') return zoom(Math.exp(dy * (mode === 'overview' ? 7.5 : 3.2)));
     if (mode === 'overview') clearRegion();
     if (type === 'open') {
@@ -1055,10 +1081,30 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     if (animate && !reduce.matches) assembly = { start: performance.now(), from: fraction, to: amount };
     else applyExplosion(amount);
   }
+  function resetTiming() {
+    clock.reset();
+    quality.reset();
+    invalidate();
+  }
   function render(now) {
-    const delta = Math.min(0.08, (now - last) * 0.001);
-    last = now;
     if (halted || document.hidden) return;
+    const before = !!flight;
+    const aiming =
+      locked || targets.hovered() || explorer.isOpen() || !!document.querySelector('dialog[open]');
+    const moving = solar && $('playing').checked && !aiming && !focus && !flight && !passage;
+    const delta = clock.tick(now, moving);
+    const auto = $('autoRotate').checked && !aiming;
+    const active =
+      dirty || moving || auto || before || passage || assembly || motion.active || resetArc ||
+      (mode === 'sky' && sky.flying);
+    const ratio = quality.sample(now, active);
+    const resized = ratio !== field.pixelRatio;
+    if (resized) {
+      renderer.setPixelRatio(ratio);
+      field.pixelRatio = ratio;
+      if (mode === 'catalog' && !focus) starLayer?.setRange(1000, ratio, true);
+      invalidate();
+    }
     if (passage) {
       stepPassage(delta);
       lastDraw = now;
@@ -1070,12 +1116,8 @@ export function createStudio({ onView, report, notify, cancelAim }) {
       applyExplosion(T.MathUtils.lerp(from, to, t * t * (3 - 2 * t)));
       if (t >= 1) assembly = null;
     }
-    const before = !!flight;
-    const aiming =
-      locked || targets.hovered() || explorer.isOpen() || !!document.querySelector('dialog[open]');
-    const moving = solar && $('playing').checked && !aiming && !focus && !flight;
     if (mode === 'sky') {
-      sky.render(delta, dirty, $('autoRotate').checked && !aiming);
+      sky.render(delta, dirty, auto);
       dirty = false;
       return;
     }
@@ -1099,8 +1141,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     const overview = mode === 'overview';
     if (overview && !before) stepZoom(delta);
     const pointing = overview && region.preview(now);
-    orbit.autoRotate =
-      $('autoRotate').checked && !aiming && !pointing && !before && !motion.active && !resetArc;
+    orbit.autoRotate = auto && !pointing && !before && !motion.active && !resetArc;
     orbit.update(delta);
     if (overview) {
       eye.updateMatrixWorld();
@@ -1108,10 +1149,22 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     }
     const twinkle = overview && motion.value < 12 && !reduce.matches;
     elapsed += delta;
-    if (!dirty && !moving && (!twinkle || now - lastDraw < 100)) return;
-    if (now - lastDraw < 15 && !motion.active && !flight && !resetArc) return;
-    dirty = false;
+    const kind = frameKind(
+      now - lastDraw,
+      dirty || moving,
+      twinkle,
+      resized || motion.active || flight || resetArc,
+    );
+    if (kind === 'skip') return;
     lastDraw = now;
+    if (kind === 'twinkle') {
+      // The camera, selection and viewport have not changed. Keep the same
+      // projections for the point shader, labels and fingertip picking.
+      galaxy.animate(elapsed);
+      renderer.render(scene, eye);
+      return;
+    }
+    dirty = false;
     const distance = eye.position.distanceTo(orbit.target);
     const magnification = standard / distance;
     if (galaxy?.group.visible)
@@ -1124,7 +1177,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
       });
     if (solar)
       solar.update({
-        delta,
+        delta: clock.consume(),
         time: elapsed,
         playing: moving,
         orbitsVisible: !focus && $('orbits').checked,
@@ -1175,8 +1228,9 @@ export function createStudio({ onView, report, notify, cancelAim }) {
   canvas.addEventListener('webglcontextrestored', () => {
     halted = false;
     $('renderError').hidden = true;
-    invalidate();
+    resetTiming();
   });
+  document.addEventListener('visibilitychange', resetTiming);
   const observer = new ResizeObserver(resize);
   resize();
   observer.observe(host);
@@ -1242,6 +1296,8 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     bodies: () => solar?.bodies || [],
     dispose() {
       destroyed = true;
+      document.removeEventListener('visibilitychange', resetTiming);
+      quality.dispose();
       host.removeEventListener('wheel', wheel, true);
       endPassage();
       explorer.dispose();

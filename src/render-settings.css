@@ -1,0 +1,21 @@
+.render-quality {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+.render-quality select {
+  padding: 2px 4px;
+  height: 26px;
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  background: #071a28;
+  color: #b6efff;
+  cursor: pointer;
+}
+.render-quality select:hover {
+  color: var(--accent);
+  border-color: #25bfcc;
+}
