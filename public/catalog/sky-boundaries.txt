@@ -1,0 +1,32 @@
+Universe · 星座天区与宿主方向
+
+天区按南界表逐行判定，与辨认星座用的恒星连线相互独立。坐标来自本地
+NASA 系外行星档案快照中的宿主赤经、赤纬，星表来源见 exoplanets.txt。
+相机从日心沿 J2000 赤道方向观察。方向层不表示恒星深度。没有距离的
+28 个宿主在天球上以粉色空心环显示，不参与银河三维位置的计算。
+天区内的数量是档案已知宿主数，不能解释为真实恒星或行星丰度。
+
+本地文件 src/sky-bounds.json 取自 Don Cross 的 Astronomy Engine 2.1.19
+（MIT，原许可完整保存在 public/licenses/Astronomy-Engine.txt）。
+https://github.com/cosinekitty/astronomy
+https://registry.npmjs.org/astronomy-engine/-/astronomy-engine-2.1.19.tgz
+原始文件 package/astronomy.js SHA-256
+729c0ce37cc1a8096034a689039a5f04585ee8184177c638e8c74dec4fa3185a
+
+重建方法
+解压上述版本的 npm 包，在仓库根目录执行
+node scripts/pack-sky-bounds.mjs /path/to/package/astronomy.js
+构建和使用应用无须安装 Astronomy Engine，也无须请求外部数据。
+
+生成脚本保留 357 条 B1875 南界及 Astronomy Engine 使用的坐标旋转矩阵，
+以 1/24 度为一角度单位。按赤经、赤纬分格，合并相邻不同天区之间的公共边，
+得到 778 段边界。赤经 0° 和 360° 邻接。运行时将 J2000 坐标旋转到 B1875
+判定宿主天区，绘图时在 B1875 分段采样，每段最大 0.5°，再逆变换回 J2000。
+这与逐条连接成员星或以天区中心判断不同。精度受输入星表、坐标变换和边界
+表精度限制，不包含自行传播或观测地视差修正。当前快照中的 4,868 个宿主
+均已与 Astronomy Engine 的 Constellation(ra/15, dec) 逐一比对，归属相同。
+
+南界判定方法参考
+N. G. Roman, Identification of a Constellation From a Position, PASP 99, 695 (1987).
+https://cdsarc.cds.unistra.fr/viz-bin/ReadMe/VI/42?format=html
+https://doi.org/10.1086/132034

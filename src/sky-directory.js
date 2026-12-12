@@ -1,4 +1,5 @@
 import './sky-directory.css';
+import { shortName, lightYears } from './exo-atlas.js';
 
 const zodiac = 'Ari Tau Gem Cnc Leo Vir Lib Sco Sgr Cap Aqr Psc'.split(' ');
 const aliases = {
@@ -22,7 +23,8 @@ const normalize = (s) =>
   s
     .normalize('NFKD')
     .toLowerCase()
-    .replace(/[\p{M}\s._-]/gu, '');
+    .replaceAll('开普勒', 'kepler')
+    .replace(/[\p{M}\s'’._-]/gu, '');
 
 // Stereographic projection about the mean line-star direction, with north up
 // and increasing right ascension to the left, including across the RA seam.
@@ -58,7 +60,7 @@ function thumbnail({ members, lines }) {
 const icon = (path) =>
   `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
 
-export function createSkyDirectory({ patterns, choose, close }) {
+export function createSkyDirectory({ patterns, choose, openSystem, close }) {
   const panel = document.getElementById('skyDirectory');
   panel.innerHTML = `
     <div class="navigator-head">
@@ -71,7 +73,8 @@ export function createSkyDirectory({ patterns, choose, close }) {
     <div class="filter-bar">
       <button data-aim="sky:filter:all" aria-label="全部星座">全部</button>
       <button data-aim="sky:filter:zodiac" aria-label="传统黄道十二星座">传统黄道十二星座</button>
-      <button data-aim="sky:filter:planets" aria-label="连线恒星中含行星系统" title="至少一颗连线恒星匹配行星系统"><i></i>含行星系统</button>
+      <button data-aim="sky:filter:planets" aria-label="连线恒星中含行星系统" title="至少一颗连线恒星匹配行星系统"><i></i>连线星有行星</button>
+      <button data-aim="sky:filter:regions" title="按天区内已归档宿主数量排序">天区系统数</button>
     </div>
     <div class="sky-results"></div>
     <div class="navigator-foot">
@@ -84,6 +87,17 @@ export function createSkyDirectory({ patterns, choose, close }) {
   const prev = panel.querySelector('[data-aim="sky:prev"]');
   const next = panel.querySelector('[data-aim="sky:next"]');
   const filters = panel.querySelectorAll('.filter-bar button');
+  const regionFilters = document.createElement('div');
+  regionFilters.className = 'filter-bar';
+  regionFilters.innerHTML = `
+    <button data-aim="sky:filter:all">全部系统</button>
+    <button data-aim="sky:filter:multi">多行星</button>
+    <button data-aim="sky:filter:direction">仅有方向</button>
+    <button data-aim="sky:regions">切换星座</button>`;
+  regionFilters.hidden = true;
+  panel.querySelector('.filter-bar').after(regionFilters);
+  const regionButtons = regionFilters.querySelectorAll('[data-aim^="sky:filter"]');
+  const placeholder = input.placeholder;
   const cards = new Map();
   const ordered = patterns;
   const hosts = (p) => p.members.some((star) => star.host);
@@ -102,7 +116,7 @@ export function createSkyDirectory({ patterns, choose, close }) {
     ]),
   );
 
-  let current, filter, matches, index, pageSize;
+  let current, filter, matches, index, pageSize, region;
   function card(p) {
     if (!cards.has(p)) {
       const button = document.createElement('button');
@@ -113,23 +127,44 @@ export function createSkyDirectory({ patterns, choose, close }) {
       cards.set(p, button);
     }
     const button = cards.get(p);
+    const total = p.systems?.length;
+    const count = total ? total.toLocaleString('zh-CN') + ' 个系统' : '';
+    button.querySelector('small').textContent = filter === 'regions' ? count || p.latin : p.latin;
+    button.title = count ? p.name + '天区 · ' + count : p.name;
     button.setAttribute('aria-current', String(p.id === current));
     button.querySelector('i').hidden = !hosts(p);
     button.setAttribute('aria-label', p.name + ' ' + p.latin + (hosts(p) ? '，含行星系统' : ''));
     return button;
   }
+  function systemCard(host, i) {
+    const b = document.createElement('button');
+    b.dataset.aim = 'sky:system:' + (index * pageSize + i);
+    b.dataset.system = host.name;
+    b.className = 'sky-system-card';
+    b.innerHTML = '<span><b></b><small></small></span>';
+    const name = shortName(host);
+    b.querySelector('b').textContent = name;
+    const dist = host.dist == null ? '仅有方向' : lightYears(host);
+    b.querySelector('small').textContent = dist + ' · ' + host.planets.length + ' 颗行星';
+    b.title = '进入 ' + name + (name === host.name ? '' : ' · ' + host.name);
+    b.classList.toggle('direction-only', host.dist == null);
+    return b;
+  }
   function draw() {
     const pages = Math.max(1, Math.ceil(matches.length / pageSize));
     index = Math.max(0, Math.min(pages - 1, index));
     const start = index * pageSize;
-    grid.replaceChildren(...matches.slice(start, start + pageSize).map(card));
+    grid.replaceChildren(...matches.slice(start, start + pageSize).map(region ? systemCard : card));
     if (!matches.length) {
       grid.innerHTML =
-        '<div>没有匹配的星座<button data-aim="sky:reset" aria-label="清除搜索与筛选">查看全部星座</button></div>';
+        '<div>没有匹配的' +
+        (region ? '系统' : '星座') +
+        '<button data-aim="sky:reset">清除搜索与筛选</button></div>';
     }
     prev.disabled = index === 0;
     next.disabled = index === pages - 1;
-    panel.querySelector('output').textContent = matches.length + ' 个 · ' + (index + 1) + ' / ' + pages;
+    panel.querySelector('output').textContent =
+      matches.length + ' 个 · ' + (index + 1) + ' / ' + pages;
   }
   function layout() {
     const cols = grid.clientWidth >= 645 ? 3 : 2;
@@ -138,21 +173,34 @@ export function createSkyDirectory({ patterns, choose, close }) {
     grid.style.gridTemplateRows = `repeat(${rows}, minmax(0, 1fr))`;
     return cols * rows;
   }
-  function search(reset = true) {
-    const query = normalize(input.value);
-    const candidates =
-      filter === 'zodiac'
-        ? zodiac.map((id) => patterns.find((p) => p.id === id)).filter(Boolean)
-        : filter === 'planets'
-          ? ordered.filter(hosts)
-          : ordered;
+  function searchPatterns(query) {
+    let candidates = ordered;
+    if (filter === 'zodiac')
+      candidates = zodiac.map((id) => patterns.find((p) => p.id === id)).filter(Boolean);
+    else if (filter === 'planets') candidates = ordered.filter(hosts);
+    else if (filter === 'regions')
+      candidates = [...ordered].sort((a, b) => (b.systems?.length || 0) - (a.systems?.length || 0));
     matches = candidates.filter((p) => keywords.get(p).some((key) => key.includes(query)));
     if (query) {
       const score = (p) => (keywords.get(p).includes(query) ? 0 : 1);
       matches.sort((a, b) => score(a) - score(b));
     }
+  }
+  function search(reset = true) {
+    const query = normalize(input.value);
+    if (region) {
+      matches = region.systems.filter((host) => {
+        if (filter === 'multi' && host.planets.length < 2) return false;
+        if (filter === 'direction' && host.dist != null) return false;
+        return !query || host.key.some((key) => key.includes(query));
+      });
+      if (query) {
+        const rank = (h) => (h.name === input.value.trim() ? 0 : h.key.includes(query) ? 1 : 2);
+        matches.sort((a, b) => rank(a) - rank(b));
+      }
+    } else searchPatterns(query);
     if (reset) index = 0;
-    for (const b of filters)
+    for (const b of region ? regionButtons : filters)
       b.setAttribute('aria-pressed', String(b.dataset.aim === 'sky:filter:' + filter));
     draw();
   }
@@ -177,6 +225,8 @@ export function createSkyDirectory({ patterns, choose, close }) {
     if (!button || button.disabled) return;
     const [, action, value] = button.dataset.aim.split(':');
     if (action === 'open') select(value);
+    if (action === 'system') openSystem(matches[Number(value)]);
+    if (action === 'regions') open(false, current);
     if (action === 'close') close();
     if (action === 'reset') reset();
     if (action === 'filter') {
@@ -197,7 +247,9 @@ export function createSkyDirectory({ patterns, choose, close }) {
       close();
     } else if (event.key === 'Enter' && event.target === input && matches.length) {
       event.preventDefault();
-      select(matches[index * pageSize].id);
+      const first = matches[index * pageSize];
+      if (region) openSystem(first);
+      else select(first.id);
     }
   };
   const resize = new ResizeObserver(() => {
@@ -209,15 +261,27 @@ export function createSkyDirectory({ patterns, choose, close }) {
     draw();
   });
   resize.observe(grid);
+  function open(hand, currentId, scope = null) {
+    current = currentId;
+    region = scope;
+    panel.hidden = false;
+    panel.querySelector('.filter-bar').hidden = !!region;
+    regionFilters.hidden = !region;
+    const title = region ? region.name + '天区' : '星座目录';
+    panel.querySelector('h2').textContent = title;
+    panel.setAttribute('aria-label', title);
+    panel.querySelector('.navigator-head small').textContent = region
+      ? region.systems.length.toLocaleString('zh-CN') + ' 个系统 · 天球方向'
+      : '全天 ' + patterns.length + ' 星座';
+    input.placeholder = region ? '在本天区搜索宿主或编号' : placeholder;
+    input.setAttribute('aria-label', input.placeholder);
+    pageSize = layout();
+    reset();
+    if (!hand && matchMedia('(pointer:fine)').matches) input.focus({ preventScroll: true });
+    else panel.querySelector('[data-aim="sky:close"]').focus({ preventScroll: true });
+  }
   return {
-    open(hand, currentId) {
-      current = currentId;
-      panel.hidden = false;
-      pageSize = layout();
-      reset();
-      if (!hand && matchMedia('(pointer:fine)').matches) input.focus({ preventScroll: true });
-      else panel.querySelector('[data-aim="sky:close"]').focus({ preventScroll: true });
-    },
+    open,
     refresh() {
       if (!panel.hidden) search(false);
     },

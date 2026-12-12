@@ -6,12 +6,11 @@ import { createExoSystem } from '../src/exo-scene.js';
 import { createGalaxy } from '../src/galaxy.js';
 
 test('60、120、144 Hz 播放一分钟后太阳系和系外行星的轨道相位一致', () => {
-  const solar = createSolarSystem();
-  const exo = createExoSystem({
-    name: 'test',
-    planets: [{ name: 'b', period: 2, au: 0.1, e: 0.1 }],
-  });
-  const systems = [solar, exo];
+  const createScenes = () => [
+    createSolarSystem(),
+    createExoSystem({ name: 'test', planets: [{ name: 'b', period: 2, au: 0.1, e: 0.1 }] }),
+  ];
+  const systems = createScenes();
   const start = systems.map((scene) => scene.bodies[1].mesh.position.clone());
   for (const scene of systems) scene.update({ playing: true, delta: 60 });
   const end = systems.map((scene) => scene.bodies[1].mesh.position.clone());
@@ -21,10 +20,7 @@ test('60、120、144 Hz 播放一分钟后太阳系和系外行星的轨道相�
   }
   for (const hz of [60, 120, 144]) {
     const clock = createPlaybackClock();
-    const scenes = [
-      createSolarSystem(),
-      createExoSystem({ name: 'test', planets: [{ name: 'b', period: 2, au: 0.1, e: 0.1 }] }),
-    ];
+    const scenes = createScenes();
     let lastDraw = 0;
     clock.tick(0, true);
     for (let frame = 1; frame <= 60 * hz; frame++) {

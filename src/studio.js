@@ -22,6 +22,9 @@ import {
   approachPose,
 } from './galactic-zoom.js';
 import { createExplorer, describeWorld } from './explorer.js';
+import { coverageLayer } from './coverage.js';
+import { createLogbook } from './logbook.js';
+import { deepObjects, createDeepLayer, createDeepModel } from './deep-space.js';
 import { createPlaybackClock, frameKind, mountQualityControl } from './render-settings.js';
 import './render-settings.css';
 
@@ -52,6 +55,7 @@ const headings = {
   satellite: ['ORBITAL SATELLITE', '轨道卫星', '结构示意'],
   atom: ['LITHIUM-7', '锂原子', '锂-7 · 电子轨道为教学示意'],
   local: ['LOCAL  /  GLB', '本地模型', '仅在本机查看'],
+  deep: ['DEEP SKY', '深空天体', '星团与星云三维示意'],
 };
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 export function createStudio({ onView, report, notify, cancelAim }) {
@@ -84,7 +88,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
   });
   skyMap.colorSpace = T.SRGBColorSpace;
   function setSky(strength) {
-    scene.background = model ? null : strength && skyMap.image ? skyMap : night;
+    scene.background = model && mode !== 'deep' ? null : strength && skyMap.image ? skyMap : night;
     scene.backgroundIntensity = strength * strength;
   }
   const targets = createTargets(activate);
@@ -145,6 +149,11 @@ export function createStudio({ onView, report, notify, cancelAim }) {
   const invalidate = () => {
     dirty = true;
   };
+  const coverage = coverageLayer(invalidate);
+  const deep = createDeepLayer(activate, invalidate);
+  const logbook = createLogbook({ snapshot, restore: travel, navigate: travel, notify });
+  logbook.setDeep(deepObjects);
+  let deepTarget, skyTrip, atlasState = 'loading';
   orbit.addEventListener('change', invalidate);
   const disposeMode = (keepGalaxy = false) => {
     if (model) {
@@ -166,7 +175,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
   const itemTitle = () =>
     system
       ? focus?.planet?.name || shortName(system)
-      : focus?.name || (mode === 'local' ? localName : headings[mode][1]);
+      : focus?.name || (mode === 'local' ? localName : mode === 'deep' ? deepTarget.name : headings[mode][1]);
   const reading = () =>
     mode === 'catalog'
       ? catalogState === 'ready'
@@ -214,6 +223,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
         satellite: 3.75 + 1.75 * f,
         atom: 2.45 + 0.7 * f,
         local: 2.35 + 1.3 * f,
+        deep: 2.6,
       }[mode];
     }
     const distance =
@@ -292,7 +302,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     if (skyRequest) return;
     try {
       skyRequest = import('./sky.js').then(({ loadSky }) =>
-        loadSky({ canvas, renderer, texture: skyMap, cancelAim, invalidate, activate, report }),
+        loadSky({ canvas, renderer, texture: skyMap, cancelAim, invalidate, activate, report, onSkyChange: recordSky }),
       );
       sky = await skyRequest;
       if (destroyed) return sky.dispose();
@@ -319,6 +329,72 @@ export function createStudio({ onView, report, notify, cancelAim }) {
       anchorId: field.anchorId,
     };
   }
+  function snapshot(includeCamera = true) {
+    if (mode === 'local' || passage || (includeCamera && (flight || sky?.flying))) return null;
+    if (mode === 'sky') {
+      const view = sky.snapshot();
+      return { mode, name: sky.name, id: view.id, depth: view.depth, hip: view.hip, sky: view };
+    }
+    const entry = { mode, name: itemTitle(), focus: focus?.planet?.name || focus?.id || null };
+    if (mode === 'deep') entry.id = deepTarget.id;
+    if (mode === 'solar') {
+      entry.system = system?.id || null;
+      entry.date = date?.toISOString();
+    }
+    if (includeCamera) {
+      const zoom = standard / Math.max(1e-8, eye.position.distanceTo(orbit.target));
+      entry.camera = { eye: eye.position.toArray(), target: orbit.target.toArray(), zoom };
+      if (mode === 'overview' && zoom > 1.01)
+        entry.name = $('sceneTitle').textContent + ' · ' + zoom.toFixed(1) + '×';
+    }
+    return entry;
+  }
+  function recordSky(event) {
+    if (mode === 'sky' && event?.id) logbook.visit({ ...event, mode: 'sky' });
+  }
+  function travel(entry) {
+    if (passage) return notify('请待当前飞行结束');
+    $('autoRotate').checked = false;
+    $('labels').checked = true;
+    explorer.close();
+    const { mode: next, id, camera, focus: requested } = entry;
+    if (next === 'sky') {
+      skyTrip = entry;
+      return setView('sky');
+    }
+    if (next === 'solar' || next === 'deep') {
+      if (next === 'deep') {
+        const object = deepObjects.find(o => o.id === id);
+        if (!object) return notify('本地星表没有这个目标');
+        deepTarget = object;
+      }
+      const destination = next === 'solar' && entry.system ? atlas?.hosts.get(entry.system) : null;
+      if (next === 'solar' && entry.system && !destination) return notify('请确认行星星表已加载');
+      const asset = next === 'deep' ? createDeepModel(deepTarget) : destination ?
+        createExoSystem(destination) : createSolarSystem({onChange:invalidate});
+      const detail = requested ? asset.bodies?.find(b => b.planet?.name === requested || b.id === requested) : null;
+      if (requested && !detail) { asset.dispose(); return notify('没有找到该天体'); }
+      returnTo = isMap() || mode === 'sky' ? mode : 'overview';
+      previousMap = isMap() ? { ...mapSnapshot(), direct:true } : null;
+      const epoch = entry.date && new Date(entry.date);
+      if (epoch && asset.setDate && epoch.getUTCFullYear() >= 1800 && epoch.getUTCFullYear() <= 2050)
+        asset.setDate(epoch);
+      setView(next, detail, false, destination, next === 'deep' ? asset : null, next === 'solar' ? asset : null);
+      if (epoch && epoch.getUTCFullYear() >= 1800 && epoch.getUTCFullYear() <= 2050 && asset.setDate) { date = epoch; present(); }
+    } else if (['catalog','overview','satellite','reactor','atom'].includes(next)) {
+      setView(next, next === 'catalog' ? stars.find(s => s.id === requested) : null);
+    } else return notify('该位置已不可用');
+    if (camera) {
+      const valid = v => Array.isArray(v) && v.length === 3 && v.every(n => Number.isFinite(n) && Math.abs(n)<1e6);
+      if (!valid(camera.eye) || !valid(camera.target) || !(camera.zoom > 0 && Number.isFinite(camera.zoom))) return;
+      const center = new T.Vector3().fromArray(camera.target);
+      const position = new T.Vector3().fromArray(camera.eye).sub(center);
+      if (position.lengthSq() === 0) return;
+      position.setLength(T.MathUtils.clamp(standard/camera.zoom, orbit.minDistance, orbit.maxDistance)).add(center);
+      moveTo({ position, center });
+      if (next === 'overview') motion.stop(standard / position.distanceTo(center));
+    }
+  }
   function setView(
     next,
     detail = null,
@@ -329,6 +405,8 @@ export function createStudio({ onView, report, notify, cancelAim }) {
   ) {
     if (next === 'sky' && !sky) return openSky();
     skyPending = false;
+    if (next !== 'sky') skyTrip = null;
+    deep.hide();
     endPassage();
     if (next === 'sky' && isMap()) skyOrigin = mapSnapshot();
     if (mode === 'sky') sky.leave();
@@ -347,7 +425,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     locked = false;
     assembly = null;
     fraction = 0;
-    disposeMode((isMap() || mode === 'solar' || mode === 'sky') && catalogState !== 'error');
+    disposeMode((isMap() || mode === 'solar' || mode === 'sky' || mode === 'deep') && catalogState !== 'error');
     if (isMap() && !galaxy) {
       galaxy = createGalaxy({
         onCatalog: catalogChange,
@@ -373,13 +451,16 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     if (changed || model) $('explode').value = '0';
     if (model) model.explode(0);
     host.dataset.view = mode;
-    bg.visible = mode !== 'catalog' && !model;
+    bg.visible = mode !== 'catalog' && (!model || mode === 'deep');
     present();
     if (mode === 'sky') {
       flight = resetArc = null;
       resetMomentum();
       orbit.enabled = false;
       sky.enter(w, h, oldMode === 'catalog' ? skyOrigin?.focus : null);
+      if (skyTrip?.sky) sky.restore(skyTrip.sky);
+      else if (skyTrip) sky.goTo(skyTrip.id, !!skyTrip.depth, skyTrip.hip);
+      skyTrip = null;
       return;
     }
     frame(smooth);
@@ -397,7 +478,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
       systemName: system ? shortName(system) : '太阳系',
       skyName,
       fromDirectory,
-      isModel: !!model,
+      isModel: !!model && mode !== 'deep',
       canExplode: !!model && model.canExplode !== false,
     };
     onView(view);
@@ -419,6 +500,15 @@ export function createStudio({ onView, report, notify, cancelAim }) {
       describeWorld(system, focus);
     } else if (mode === 'overview') {
       explorer.scale(motion.value, orbit.target);
+    } else if (mode === 'deep') {
+      const { type, code, ly, ngc, constellationCN } = deepTarget;
+      $('eyebrow').textContent = 'DEEP SKY  /  ' + code;
+      $('subtitle').textContent = [type, constellationCN, ngc].filter(Boolean).join(' · ');
+      info.hidden = false;
+      const title = document.createElement('b'), sub = document.createElement('p');
+      title.textContent = '距太阳约 ' + ly.toLocaleString('zh-CN') + ' 光年';
+      sub.textContent = '距离为估计值 · 结构与色彩为三维示意';
+      info.replaceChildren(title,sub);
     } else if (mode === 'local') {
       $('subtitle').textContent = model.partCount + ' 个部件 · 本机加载';
     } else if (mode === 'solar' && !focus && date) {
@@ -447,9 +537,10 @@ export function createStudio({ onView, report, notify, cancelAim }) {
       }
     }
     const back = $('back');
-    back.hidden = !focus && mode !== 'solar' && mode !== 'catalog' && mode !== 'sky';
+    back.hidden = !focus && !['solar','catalog','sky','deep'].includes(mode);
     let parent = headings.overview[1];
-    if (mode === 'sky') parent = skyOrigin?.mode === 'catalog' ? '近邻星表' : '星图';
+    if (mode === 'deep') parent = headings[returnTo][1];
+    else if (mode === 'sky') parent = skyOrigin?.mode === 'catalog' ? '近邻星表' : '星图';
     else if (focus) parent = system ? '系统全景' : headings[mode][1];
     else if (fromDirectory) parent = '系统目录';
     else if (mode === 'solar') parent = skyName || (returnTo === 'overview' ? '星图' : headings[returnTo][1]);
@@ -516,11 +607,30 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     }
     if (solar) for (const body of solar.bodies) body.mesh.visible = !focus || body === focus;
     targets.set(objects);
+    if (mode === 'solar' || mode === 'deep' || (mode === 'catalog' && focus)) {
+      const entry = snapshot(false);
+      if (entry) logbook.visit(entry);
+    }
     report();
     invalidate();
   }
   function activate(id, hand = false) {
     if (passage) return;
+    if (id === 'deep:toggle') return deep.action(id);
+    if (id?.startsWith('deep:')) {
+      const object = deepObjects.find(o => o.id === id);
+      if (!object || mode !== 'overview' || reduce.matches) return travel({mode:'deep', id});
+      const screen = projected.copy(object.position).project(eye);
+      if (Math.max(Math.abs(screen.x), Math.abs(screen.y), Math.abs(screen.z)) > 1)
+        return travel({mode:'deep', id});
+      deepTarget = object;
+      previousMap = mapSnapshot();
+      returnTo = mode;
+      beginPassage(createDeepModel(object), object.position.clone(), object, false);
+      return;
+    }
+    if (id === 'coverage') return $('coverageToggle').click();
+    if (id === 'unlock') return clearRegion();
     // A direct choice supersedes the current flight. Hand input stays
     // suspended while flying so the moving target cannot select itself.
     if (id === 'back') {
@@ -602,6 +712,18 @@ export function createStudio({ onView, report, notify, cancelAim }) {
   }
   function back() {
     if (passage) return;
+    if (mode === 'deep') {
+      if (previousMap?.mode === 'overview' && !previousMap.direct && !reduce.matches) {
+        const home = pose();
+        const depart = () => beginPassage(model, deepTarget.position.clone(), deepTarget, true);
+        if (eye.position.distanceTo(home.position) > .15 || orbit.target.length() > .1) {
+          standard = home.distance;
+          limits();
+          moveTo(home,true,depart);
+        } else depart();
+      } else restoreMap();
+      return;
+    }
     if (mode === 'sky') {
       if (sky.isOpen()) return sky.close();
       const origin = skyOrigin;
@@ -857,6 +979,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
   // host stays at its catalog XYZ until the orbits fill the viewport, then
   // we change units to the much larger, locally centered planetary scene.
   function beginPassage(asset, origin, destination, outbound) {
+    deep.hide();
     clearRegion();
     resetMomentum();
     resetArc = flight = null;
@@ -898,7 +1021,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     asset.group.position.setScalar(0);
     asset.group.scale.setScalar(1);
     asset.group.visible = true;
-    if (asset !== solar && !keep) asset.dispose();
+    if (asset !== solar && asset !== model && !keep) asset.dispose();
     if (galaxy) galaxy.group.visible = isMap();
     if (starLayer) starLayer.points.visible = isMap() && !focus;
     orbit.enabled = true;
@@ -919,8 +1042,9 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     eye.updateMatrixWorld();
     const group = p.asset.group;
     group.visible = size > 0.001;
-    group.scale.setScalar((Math.max(0.001, size) * distance) / fitDistance(6.95, eye.aspect));
-    p.asset.update({ playing: false, orbitsVisible: $('orbits').checked, wireframe: false });
+    const nebula = p.destination?.id?.startsWith('deep:');
+    group.scale.setScalar((Math.max(0.001, size) * distance) / fitDistance(nebula ? 2.6 : 6.95, eye.aspect));
+    if (!nebula) p.asset.update({ playing: false, orbitsVisible: $('orbits').checked, wireframe: false });
     galaxy?.update({ time: elapsed, distance, zoom: p.zoom, opacity, center: orbit.target });
     starLayer?.setOpacity(opacity);
     bg.material.opacity = T.MathUtils.lerp(1, skyOpacity(p.zoom), opacity);
@@ -929,6 +1053,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     if (progress === 1) {
       endPassage(true);
       if (p.outbound) restoreMap();
+      else if (nebula) setView('deep', null, false, null, p.asset);
       else setView('solar', null, false, p.destination, null, p.asset);
     }
   }
@@ -982,7 +1107,14 @@ export function createStudio({ onView, report, notify, cancelAim }) {
       const control = explorer.pick(x * w, y * h);
       if (control || explorer.isOpen()) return control;
       if (mode === 'overview' && motion.active) return null;
-      const el = model ? $('separate') : $('back');
+      if (mode === 'overview') {
+        for (const [el, id] of [[$('coverageToggle'),'coverage'],[releaseTarget,'unlock']]) {
+          if (el.offsetWidth && Math.abs(x*w-el.offsetLeft-el.offsetWidth/2)<el.offsetWidth/2+4 &&
+            Math.abs(y*h-el.offsetTop-el.offsetHeight/2)<el.offsetHeight/2+5)
+            return { id, name: id === 'unlock' ? '解除选区' : '星表覆盖', button: el };
+        }
+      }
+      const el = model && mode !== 'deep' ? $('separate') : $('back');
       if (
         !el.hidden &&
         x * w >= el.offsetLeft - 14 &&
@@ -994,6 +1126,11 @@ export function createStudio({ onView, report, notify, cancelAim }) {
       }
     }
     if (mode === 'sky') return sky.pick(x * w, y * h, hand);
+    if (mode === 'overview') {
+      const object = deep.pick(x*w,y*h,hand);
+      if (object) return object;
+    }
+    if (mode === 'deep') return null;
     if (model) {
       ray.setFromCamera(cursor.set(2 * x - 1, 1 - 2 * y), eye);
       return ray.intersectObjects(model.parts, false)[0]?.object || null;
@@ -1028,8 +1165,9 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     return label;
   }
   function mark(item, progress = 0) {
+    if (mode === 'overview') deep.mark(item, progress);
     locked = !!item && !item.isMesh;
-    explorer.mark(item, progress);
+    explorer.mark(item?.button === true ? null : item, progress);
     if (mode === 'sky') sky.mark(item);
     priorStar = item?.host ? item : null;
     const reticle = $('hostReticle');
@@ -1118,7 +1256,9 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     }
     if (mode === 'sky') {
       sky.render(delta, dirty, auto);
-      dirty = false;
+      // A zero-delta sky draw is also used for exports and skips label layout.
+      // Redraw once the clock has restarted after a view or visibility change.
+      dirty = delta === 0;
       return;
     }
     if (flight) {
@@ -1185,7 +1325,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
       });
     bg.position.copy(eye.position);
     bg.material.opacity = overview ? skyOpacity(magnification) : 1;
-    setSky(overview ? skyOpacity(magnification) : solar ? 0.36 : 0);
+    setSky(overview ? skyOpacity(magnification) : solar ? 0.36 : mode === 'deep' ? .08 : 0);
     if (overview) {
       field.zoom = Math.max(1, magnification);
       field.pc = FIELD_PC / field.zoom;
@@ -1193,7 +1333,11 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     }
     if (!overview) eye.updateMatrixWorld();
     if (starLayer?.points.visible) starLayer.project(eye, w, h, overview ? field : null);
-    if (overview) explorer.scale(field.zoom, orbit.target, starLayer?.visibleCount);
+    if (overview) {
+      explorer.scale(field.zoom, orbit.target, starLayer?.visibleCount);
+      coverage.project(field, starLayer?.visibleCount, atlasState);
+      deep.project(eye,w,h,field);
+    }
     renderer.render(scene, eye);
     targets.place(eye, w, h, !flight && ($('labels').checked || !!focus), overview ? field : null);
     const value = magnification.toFixed(1) + '×';
@@ -1242,6 +1386,9 @@ export function createStudio({ onView, report, notify, cancelAim }) {
       const data = await loadExoplanets();
       if (destroyed) return;
       atlas = buildAtlas(data);
+      atlasState = 'ready';
+      coverage.load(atlas);
+      logbook.setAtlas(atlas);
       sky?.link(atlas.all);
       starLayer = createHostLayer(atlas);
       field.ranked = starLayer.ranked;
@@ -1256,6 +1403,8 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     } catch (error) {
       if (destroyed) return;
       console.warn('无法读取系外行星目录', error);
+      atlasState = 'error';
+      invalidate();
       $('systemsLink').disabled = false;
       $('systemsLink').querySelector('span').textContent = '重试加载行星系统';
       $('systemsLink').onclick = requestAtlas;
@@ -1298,6 +1447,8 @@ export function createStudio({ onView, report, notify, cancelAim }) {
       destroyed = true;
       document.removeEventListener('visibilitychange', resetTiming);
       quality.dispose();
+      logbook.dispose();
+      deep.dispose();
       host.removeEventListener('wheel', wheel, true);
       endPassage();
       explorer.dispose();

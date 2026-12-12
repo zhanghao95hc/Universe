@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { STAR_COUNT } from './stellar-data.js';
 import { turbulence } from './galaxy-detail.js';
+import { fitSkyEdges, skyEdges } from './sky-regions.js';
 
 // An illustrative, camera-independent dust band along the Galactic equator.
 // Its pole is the J2000 Galactic-north row used by toGalaxyPosition,
@@ -147,13 +148,71 @@ function clear(group) {
 
 export function createSkyScene({ patterns, stars }, texture) {
   const scene = new T.Scene();
+  const edges = skyEdges();
+  const outline = lines([], 0x52b9d7, 0.46);
+  const hosts = new T.Points(
+    new T.BufferGeometry(),
+    new T.ShaderMaterial({
+      uniforms: { dpr: { value: 1 }, opacity: { value: 1 } },
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      vertexShader: `
+        uniform float dpr;
+        attribute float flags;
+        varying float state;
+        void main() {
+          state=flags;
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+          gl_PointSize=dpr*(state>=2. ? 10. : 6.);
+        }`,
+      fragmentShader: `
+        uniform float opacity;
+        varying float state;
+        void main() {
+          float r=length(gl_PointCoord*2.-1.);
+          bool here=state>=2.;
+          bool directionOnly=mod(state,2.)>.5;
+          vec3 col=directionOnly ? vec3(1.,.58,.86) : vec3(.98,.73,.32);
+          float ring=smoothstep(.24,.47,r)*(1.-smoothstep(.51,.78,r));
+          float core=directionOnly ? 0. : 1.-smoothstep(.05,.46,r);
+          float glow=.3*(1.-smoothstep(.0,1.,r));
+          gl_FragColor=vec4(col,(here ? .95 : .46)*opacity*min(1.,ring+core+glow));
+        }`,
+    }),
+  );
+  hosts.frustumCulled = false;
+  hosts.renderOrder = 3;
+  hosts.visible = false;
+  scene.add(outline, hosts);
+  let directions = [];
+  function setDirections(items) {
+    directions = items;
+    hosts.geometry.dispose();
+    hosts.geometry = new T.BufferGeometry();
+    const xyz = items.flatMap((i) => i.direction.toArray());
+    hosts.geometry.setAttribute('position', new T.Float32BufferAttribute(xyz, 3));
+    hosts.geometry.setAttribute(
+      'flags',
+      new T.Float32BufferAttribute(new Float32Array(items.length), 1),
+    );
+    if (current) flagRegion(current);
+  }
+  function flagRegion(pattern) {
+    if (!directions.length) return;
+    const flags = hosts.geometry.getAttribute('flags');
+    for (const [i, { system, region }] of directions.entries())
+      flags.array[i] = (region === pattern.id ? 2 : 0) + (system.dist == null ? 1 : 0);
+    flags.needsUpdate = true;
+  }
   const active = new T.Group(),
     neighbours = new T.Group(),
     backdrop = new T.Group();
   const band = milkyBand();
   scene.add(backdrop, neighbours, active, band);
   let solarRays = null,
-    current;
+    current,
+    inDepth = false;
   const sun = { hip: 0, name: '太阳', position: new T.Vector3(), bv: 0.72, mag: 0, dist: 0 };
   function layer(figures, group, depth, bright) {
     const xyz = [],
@@ -193,6 +252,13 @@ export function createSkyScene({ patterns, stars }, texture) {
     clear(active);
     solarRays = null;
     if (current !== pattern) {
+      outline.geometry.dispose();
+      outline.geometry = new T.BufferGeometry();
+      outline.geometry.setAttribute(
+        'position',
+        new T.Float32BufferAttribute(edges.get(pattern.id), 3),
+      );
+      flagRegion(pattern);
       clear(neighbours);
       layer(
         patterns.filter((p) => p !== pattern),
@@ -202,19 +268,36 @@ export function createSkyScene({ patterns, stars }, texture) {
       );
     }
     current = pattern;
-    neighbours.visible = !depth;
+    inDepth = depth;
     return layer([pattern], active, depth, true);
   }
   function load(buffer) {
     clear(backdrop);
     backdrop.add(field(buffer));
   }
-  function render(renderer, camera, showLines) {
+  function render(renderer, camera, showLines, overlay = {}) {
+    const fade = overlay.opacity ?? 0;
+    outline.visible = !!overlay.bounds && fade > 0;
+    outline.material.opacity = 0.46 * fade;
+    hosts.visible = !!overlay.systems && !!directions.length && fade > 0;
+    hosts.material.uniforms.dpr.value = renderer.getPixelRatio();
+    hosts.material.uniforms.opacity.value = fade;
+    // Put angular overlays at optical infinity as the camera leaves Earth.
+    outline.position.copy(camera.position);
+    hosts.position.copy(camera.position);
+    const depthAmount = overlay.depth ?? Number(inDepth);
+    const neighbourPower = 1 - T.MathUtils.smoothstep(depthAmount, 0, 0.32);
+    neighbours.visible = neighbourPower > 0;
+    neighbours.position.copy(camera.position);
+    for (const part of neighbours.children) {
+      if (part.isPoints) part.material.uniforms.power.value = 0.66 * neighbourPower;
+      else part.material.opacity = 0.2 * neighbourPower;
+    }
     scene.background = texture.image ? texture : new T.Color(0x04091a);
     scene.backgroundIntensity = 0.045;
     band.position.copy(camera.position);
     if (backdrop.children.length)
-      backdrop.children[0].material.uniforms.power.value = neighbours.visible ? 0.77 : 0.39;
+      backdrop.children[0].material.uniforms.power.value = 0.77 - 0.38 * depthAmount;
     for (const group of [backdrop, neighbours, active]) {
       for (const part of group.children) {
         if (part.isPoints) part.material.uniforms.dpr.value = renderer.getPixelRatio();
@@ -222,6 +305,7 @@ export function createSkyScene({ patterns, stars }, texture) {
       }
     }
     if (solarRays) {
+      solarRays.material.opacity = 0.17 * depthAmount;
       const size = camera.position.length() * 0.006;
       solarRays.material.dashSize = solarRays.material.gapSize = Math.max(0.001, size);
     }
@@ -230,11 +314,19 @@ export function createSkyScene({ patterns, stars }, texture) {
   return {
     select,
     load,
+    setDirections,
+    fitBounds(pose, id, aspect) {
+      return fitSkyEdges(pose, edges.get(id), aspect);
+    },
     render,
     dispose() {
       clear(active);
       clear(neighbours);
       clear(backdrop);
+      for (const part of [outline, hosts]) {
+        part.geometry.dispose();
+        part.material.dispose();
+      }
       band.geometry.dispose();
       band.material.uniforms.noiseMap.value.dispose();
       band.material.dispose();

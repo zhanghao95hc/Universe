@@ -1,0 +1,35 @@
+Universe · 梅西耶深空目标
+
+本目录采用 OpenNGC 中的疏散星团、球状星团、星云、超新星遗迹和人马座小恒星云，
+共 68 项。排除河外星系、M40 双星和 M73 星群。球状星团也可分布在银盘之外，
+个别目标与卫星星系相关，不将所有目标解释为银河系银盘成员。
+
+银河系表示时按 J2000 赤道坐标与目录估计距离计算三维位置。距离来源及精度
+不完全一致，距离数值均为近似值。近景按目标类型生成三维粒子和发光气体结构，
+内部星点坐标、数量、气体分布、比例和颜色仅供示意，未使用观测图像或三维测绘。
+
+数据及许可
+
+1. OpenNGC © 2023 Mattia Verga. CC BY-SA 4.0.
+https://github.com/mattiaverga/OpenNGC/tree/be3cd6c5498806a2fbb2f7e0452ef802dbb02be0
+https://creativecommons.org/licenses/by-sa/4.0/
+Adaptation by Universe. The adapted dataset src/deep-catalog.js is provided under
+the same Creative Commons Attribution-ShareAlike 4.0 International licence.
+Selected NGC.csv and addendum.csv entries, normalized identifiers, converted
+RA/Dec to decimal degrees, retained object classes, constellation abbreviations
+and alternative names, and joined NASA distance and magnitude estimates.
+
+2. NASA Science, Hubble's Messier Catalog. 49 entries.
+https://science.nasa.gov/mission/hubble/science/explore-the-night-sky/hubble-messier-catalog/
+Distance (light-years) and apparent magnitude on each object's page.
+Append messier-N/ to the URL, where N is the unpadded Messier number.
+
+3. NASA, A Guide to Smartphone Astrophotography, Table 4, PDF pp. 179–181.
+https://science.nasa.gov/wp-content/uploads/2023/09/Astrophotography_Guide.pdf#page=179
+SHA-256 a4d2e317a584c4aecc3d3cd5b9f08f1ef402bdea2dd75dd5b29495f8fcc4f063
+Distance and apparent magnitude for M6, M18, M21, M23, M25, M26, M29, M34,
+M36, M37, M38, M39, M41, M47, M50, M52, M93, M97, M103 (guide flag).
+Only numerical facts are used from NASA. No NASA imagery is redistributed.
+
+Rebuild with Node 22+ and network access using node scripts/pack-deep-space.mjs.
+The published app uses the bundled offline copy. NASA values may change on refresh.

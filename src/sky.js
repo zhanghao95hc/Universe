@@ -7,9 +7,14 @@ import {
   skyPose,
   placeSkyCamera,
   interpolateSky,
+  serializeSkyPose,
+  readSkyPose,
 } from './sky-data.js';
 import { createSkyScene } from './sky-scene.js';
 import { createSkyDirectory } from './sky-directory.js';
+import { assignRegions } from './sky-regions.js';
+import { skyNames } from './constellation-names.js';
+import { shortName } from './exo-atlas.js';
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const v = new T.Vector3();
@@ -26,7 +31,10 @@ export async function loadSky(options) {
   return createSky(skyData(await response.json()), options);
 }
 
-function createSky(data, { canvas, renderer, texture, cancelAim, invalidate, activate, report }) {
+function createSky(
+  data,
+  { canvas, renderer, texture, cancelAim, invalidate, activate, report, onSkyChange },
+) {
   const { stars, patterns } = data;
   const camera = new T.PerspectiveCamera(42, 1, 0.001, 9000);
   const model = createSkyScene(data, texture);
@@ -34,8 +42,25 @@ function createSky(data, { canvas, renderer, texture, cancelAim, invalidate, act
     dock = $('skyDock'),
     labels = $('skyLabels'),
     card = $('skyStar');
+  const controls = document.createElement('div');
+  controls.className = 'sky-overlay-controls';
+  controls.innerHTML = `
+    <button id="skyBounds" data-aim="sky:bounds" title="显示当前星座的天球边界">天区边界</button>
+    <button id="skySystems" data-aim="sky:systems" title="金点表示已知距离，粉环仅有方向">系统方向</button>
+    <button id="skyRegionList" data-aim="sky:region" title="仅浏览当前星座天区内的行星系统"></button>`;
+  dock.append(controls);
+  const locator = document.createElement('span');
+  locator.className = 'sky-system-marker';
+  locator.hidden = true;
+  $('skyUI').append(locator);
   let current = patterns[0],
     depth = false,
+    showBounds = true,
+    showSystems = true,
+    directions = [],
+    projected = [],
+    depthAmount = 0,
+    rememberedEarth,
     pose,
     resetPose,
     flight,
@@ -61,8 +86,11 @@ function createSky(data, { canvas, renderer, texture, cancelAim, invalidate, act
     patterns,
     choose(id, match) {
       const p = patterns.find((p) => p.id === id);
-      show(p, match && match.dist == null ? false : depth);
-      pinned = match;
+      show(p, match && match.dist == null ? false : depth, true, match);
+    },
+    openSystem(host) {
+      close();
+      activate(host.id);
     },
     close,
   });
@@ -74,21 +102,34 @@ function createSky(data, { canvas, renderer, texture, cancelAim, invalidate, act
     report();
     invalidate();
   }
-  function open(hand = false) {
+  function open(hand = false, region = null) {
     if (isOpen()) return close();
     cancelAim();
     drag = null;
-    directory.open(hand, current.id);
+    directory.open(hand, current.id, region);
   }
   function setTitle() {
     $('sceneTitle').textContent = current.name;
     $('eyebrow').textContent = current.latin.toUpperCase();
     const unknown = current.members.filter((s) => s.dist == null).length;
     const extras = depth ? (unknown ? ' · ' + unknown + ' 颗距离未知，已隐藏' : '') : '';
-    const host = current.members.some((s) => s.host) ? ' · 金环可进入行星系统' : '';
-    $('subtitle').textContent = (depth ? '三维纵深 · 虚线指向太阳' : '地球视角 · J2000') + extras + host;
+    const host =
+      !depth && showSystems && directions.length
+        ? ' · 金点可进入，粉环仅有方向'
+        : current.members.some((s) => s.host)
+          ? ' · 金环可进入行星系统'
+          : '';
+    $('subtitle').textContent =
+      (depth ? '三维纵深 · 虚线指向太阳' : '地球视角 · J2000') + extras + host;
     $('skyDepth').setAttribute('aria-pressed', String(depth));
     $('skyEarth').setAttribute('aria-pressed', String(!depth));
+    $('skyBounds').setAttribute('aria-pressed', String(showBounds));
+    $('skyBounds').disabled = depth;
+    $('skySystems').setAttribute('aria-pressed', String(showSystems));
+    $('skySystems').disabled = depth || !directions.length;
+    $('skyRegionList').disabled = !current.systems?.length;
+    $('skyRegionList').textContent =
+      '本天区 · ' + (current.systems?.length.toLocaleString('zh-CN') || '—');
   }
   function select() {
     labels.replaceChildren();
@@ -117,21 +158,69 @@ function createSky(data, { canvas, renderer, texture, cancelAim, invalidate, act
       return item;
     });
   }
-  function show(pattern, mode = depth, smooth = true) {
+  function homePose() {
+    const base = skyPose(current, depth, camera.aspect);
+    return !depth && showBounds ? model.fitBounds(base, current.id, camera.aspect) : base;
+  }
+  function show(pattern, mode = depth, smooth = true, star = null, restored = null) {
+    if (!pattern) return false;
     const fit = pattern === current && mode !== depth && pose === resetPose ? current : null;
+    if (pattern !== current || !smooth) rememberedEarth = null;
+    else if (!depth && mode && !flight) rememberedEarth = pose === resetPose ? null : pose;
+    const resume = depth && !mode && pattern === current && smooth && rememberedEarth;
     close();
     cancelAim();
-    pinned = hover = drag = null;
+    hover = drag = null;
+    pinned = star;
     current = pattern;
     depth = mode;
     setTitle();
-    select();
-    resetPose = skyPose(current, depth, width / height);
-    flight = pose && smooth && !reduced.matches ? { from: pose, elapsed: 0, fit } : null;
-    if (!flight) pose = resetPose;
-    else labels.hidden = true;
+    resetPose = homePose();
+    const to = restored || resume || resetPose;
+    flight =
+      pose && smooth && !reduced.matches
+        ? { from: pose, to, elapsed: 0, fit: resume ? null : fit, startDepth: depthAmount }
+        : null;
+    // Keep direction-only members out of a 3D approach. Their sky positions
+    // only become meaningful once the observer has returned to the origin.
+    if (flight && !depth && depthAmount > 0) {
+      model.select(pattern, true);
+      flight.selectAtEnd = true;
+    } else select();
+    if (!flight) {
+      pose = to;
+      depthAmount = Number(depth);
+    } else labels.hidden = true;
+    onSkyChange?.({ id: current.id, name: current.name, depth, hip: pinned?.hip ?? null });
     report();
     invalidate();
+    return true;
+  }
+  function goTo(id, mode = false, hip = null) {
+    const pattern = patterns.find((p) => p.id === id);
+    if (!pattern) return false;
+    const star = pattern.members.find((s) => s.hip === Number(hip));
+    return show(pattern, !!mode && (!star || star.dist != null), false, star);
+  }
+  function snapshot() {
+    return {
+      id: current.id,
+      depth,
+      hip: pinned?.hip ?? null,
+      bounds: showBounds,
+      systems: showSystems,
+      ...serializeSkyPose(flight?.to || pose || skyPose(current, depth, width / height)),
+    };
+  }
+  function restore(state) {
+    const pattern = patterns.find((p) => p.id === state?.id);
+    if (!pattern) return false;
+    const saved = readSkyPose(state);
+    if (!saved) return goTo(state.id, state.depth, state.hip);
+    const star = pattern.members.find((s) => s.hip === Number(state.hip));
+    showSystems = state.systems !== false;
+    showBounds = state.bounds !== false;
+    return show(pattern, !!state.depth, false, state.depth && !star?.dist ? null : star, saved);
   }
   function resize(w, h) {
     if (w === width && h === height) return;
@@ -140,9 +229,11 @@ function createSky(data, { canvas, renderer, texture, cancelAim, invalidate, act
     camera.aspect = w / h;
     if (!pose) return;
     const frameBeforeResize = pose === resetPose || !!flight;
-    resetPose = skyPose(current, depth, camera.aspect);
+    resetPose = homePose();
     if (frameBeforeResize) pose = resetPose;
+    if (flight?.selectAtEnd) select();
     flight = null;
+    depthAmount = Number(depth);
     invalidate();
   }
   function enter(w, h, fromStar) {
@@ -150,14 +241,24 @@ function createSky(data, { canvas, renderer, texture, cancelAim, invalidate, act
     resize(w, h);
     const p = fromStar && patterns.find((p) => p.members.some((s) => s.proper === fromStar.id));
     if (p) {
-      show(p, false, false);
-      pinned = p.members.find((s) => s.proper === fromStar.id);
+      show(
+        p,
+        false,
+        false,
+        p.members.find((s) => s.proper === fromStar.id),
+      );
     } else if (!pose) show(current, depth, false);
     else setTitle();
     $('skyUI').hidden = false;
     invalidate();
   }
   function leave() {
+    if (flight) {
+      pose = flight.to;
+      if (flight.selectAtEnd) select();
+      flight = null;
+      depthAmount = Number(depth);
+    }
     directory.hide();
     $('skyUI').hidden = true;
     mark(null);
@@ -166,6 +267,21 @@ function createSky(data, { canvas, renderer, texture, cancelAim, invalidate, act
     canvas.style.cursor = 'grab';
   }
   function updateCard() {
+    const system = hover?.system;
+    locator.hidden = !system || !!flight || isOpen();
+    if (system && !locator.hidden) {
+      locator.style.transform = 'translate3d(' + hover.x + 'px,' + hover.y + 'px,0)';
+      card.hidden = false;
+      card.querySelector('b').textContent = shortName(system);
+      card.querySelector('span').textContent = [
+        skyNames[hover.region][0],
+        system.dist == null ? '距离未知，只有方向' : lightDistance(system.dist),
+        system.planets.length + ' 颗行星',
+        hover.count > 1 ? '放大 ' + hover.count + ' 个相邻系统' : '进入系统',
+      ].join(' · ');
+      card.querySelector('button').hidden = true;
+      return;
+    }
     const s = hover?.star || pinned;
     card.hidden = !s || !!flight;
     if (!s) return;
@@ -183,11 +299,12 @@ function createSky(data, { canvas, renderer, texture, cancelAim, invalidate, act
     card.querySelector('button').hidden = !pinned;
   }
   function mark(hit) {
-    const next = hit?.star ? hit : null;
-    if (next === hover) return;
-    hover?.el.classList.remove('aimed');
+    const next = hit?.star || hit?.system ? hit : null;
+    if (next === hover || (next?.system && next.id === hover?.id && hover.count === next.count))
+      return;
+    hover?.el?.classList.remove('aimed');
     hover = next;
-    hover?.el.classList.add('aimed');
+    hover?.el?.classList.add('aimed');
     updateCard();
     invalidate();
   }
@@ -202,7 +319,32 @@ function createSky(data, { canvas, renderer, texture, cancelAim, invalidate, act
         invalidate();
       }
     } else if (id.startsWith('sky:near:')) show(patterns.find((p) => p.id === id.slice(9)));
-    else if (id === 'sky:list') open(hand);
+    else if (id.startsWith('sky:group:')) {
+      const dot = projected.find((p) => p.id === id.slice(10));
+      if (!dot || depth || flight) return;
+      cancelAim();
+      const forward = new T.Vector3(0, 0, -1).applyQuaternion(pose.q);
+      const q = new T.Quaternion().setFromUnitVectors(forward, dot.direction).multiply(pose.q);
+      const to = { ...pose, q, fov: Math.max(0.25, pose.fov / 3.4) };
+      if (reduced.matches) pose = to;
+      else flight = { from: pose, to, elapsed: 0, startDepth: 0 };
+      invalidate();
+    } else if (id === 'sky:region') open(hand, current);
+    else if (id === 'sky:bounds' || id === 'sky:systems') {
+      if (depth) return;
+      if (id === 'sky:bounds') {
+        showBounds = !showBounds;
+        const original = resetPose;
+        resetPose = homePose();
+        if (!flight && pose === original) {
+          if (reduced.matches) pose = resetPose;
+          else flight = { from: pose, to: resetPose, elapsed: 0, startDepth: 0 };
+        }
+      } else showSystems = !showSystems;
+      mark(null);
+      setTitle();
+      invalidate();
+    } else if (id === 'sky:list') open(hand);
     else if (id === 'sky:unpin') {
       pinned = null;
       updateCard();
@@ -210,12 +352,16 @@ function createSky(data, { canvas, renderer, texture, cancelAim, invalidate, act
     } else if (id === 'sky:left' || id === 'sky:right') {
       const i = patterns.indexOf(current) + (id === 'sky:right' ? 1 : -1);
       show(patterns[(i + patterns.length) % patterns.length]);
-    } else if (id === 'sky:depth' || id === 'sky:earth') show(current, id === 'sky:depth');
-    else if (id.startsWith('sky:') && isOpen()) panel.querySelector('[data-aim="' + id + '"]')?.click();
+    } else if (id === 'sky:depth' || id === 'sky:earth') {
+      const nextDepth = id === 'sky:depth';
+      const star = pinned?.hip && (!nextDepth || pinned.dist != null) ? pinned : null;
+      show(current, nextDepth, true, star);
+    } else if (id.startsWith('sky:') && isOpen())
+      panel.querySelector('[data-aim="' + id + '"]')?.click();
   }
   dock.onclick = card.onclick = (e) => {
     const button = e.target.closest('[data-aim]');
-    if (button) action(button.dataset.aim);
+    if (button && !button.disabled) action(button.dataset.aim);
   };
   $('skyLink').onclick = () => open();
   function pick(x, y, hand) {
@@ -257,7 +403,41 @@ function createSky(data, { canvas, renderer, texture, cancelAim, invalidate, act
       )
         return item;
     }
-    return best;
+    if (depth || !showSystems || min < (hand ? 13 : 8)) return best;
+    let dot = null;
+    min = Math.min(min, hand ? 18 : 10);
+    for (const item of projected) {
+      const d = Math.hypot(x - item.x, y - item.y);
+      const score = d - (hand && hover?.system === item.system ? 4 : 0);
+      if (score < min) {
+        dot = item;
+        min = score;
+      }
+    }
+    if (!dot) return best;
+    let count = 1;
+    if (pose.fov > 0.251)
+      for (const other of projected)
+        if (dot !== other && Math.hypot(dot.x - other.x, dot.y - other.y) < (hand ? 13 : 7))
+          count++;
+    const name = shortName(dot.system);
+    return {
+      ...dot,
+      count,
+      name: count > 1 ? '放大 ' + count + ' 个相邻系统' : name + ' · 进入行星系统',
+      id: count > 1 ? 'sky:group:' + dot.id : dot.id,
+    };
+  }
+  function projectSystems() {
+    projected.length = 0;
+    if (!showSystems || depth || flight) return;
+    for (const item of directions) {
+      v.copy(item.direction).project(camera);
+      if (v.z < -1 || v.z > 1 || Math.abs(v.x) >= 1 || Math.abs(v.y) >= 1) continue;
+      item.x = ((1 + v.x) * width) / 2;
+      item.y = ((1 - v.y) * height) / 2;
+      projected.push(item);
+    }
   }
   function place() {
     labels.hidden = !!flight;
@@ -270,7 +450,8 @@ function createSky(data, { canvas, renderer, texture, cancelAim, invalidate, act
     const placed = [];
     const blocked = (x, y, w, h) =>
       placed.some(
-        (r) => Math.abs(r.cx - x) < (r.width + w) / 2 + 5 && Math.abs(r.cy - y) < (r.height + h) / 2 + 4,
+        (r) =>
+          Math.abs(r.cx - x) < (r.width + w) / 2 + 5 && Math.abs(r.cy - y) < (r.height + h) / 2 + 4,
       );
     for (const i of items) {
       v.copy(i.star.position).project(camera);
@@ -290,7 +471,7 @@ function createSky(data, { canvas, renderer, texture, cancelAim, invalidate, act
     placed.push(
       { cx: 160, cy: 46, width: 320, height: 92 },
       { cx: width - 79, cy: 50, width: 158, height: 100 },
-      { cx: width / 2, cy: height - 38, width: 490, height: 76 },
+      { cx: width / 2, cy: height - 50, width: 764, height: 100 },
     );
     const priority = (i) =>
       i.star === pinned ? -4 : solar(i.star) ? -3 : i.star.host ? -2 : i.star.mag;
@@ -302,7 +483,10 @@ function createSky(data, { canvas, renderer, texture, cancelAim, invalidate, act
         i.span.hidden = true;
         continue;
       }
-      const w = Math.max(depth ? 78 : 45, s.name.length * (s.name.charCodeAt(0) > 127 ? 14 : 8) + 6),
+      const w = Math.max(
+          depth ? 78 : 45,
+          s.name.length * (s.name.charCodeAt(0) > 127 ? 14 : 8) + 6,
+        ),
         h = depth ? 36 : 20;
       const side = x < width / 2 ? -1 : 1;
       for (const [dx, dy] of [
@@ -372,7 +556,8 @@ function createSky(data, { canvas, renderer, texture, cancelAim, invalidate, act
   }
   function zoom(factor) {
     if (isOpen() || !pose || flight) return;
-    pose = { ...pose, fov: clamp(pose.fov * factor, 2, 139) };
+    mark(null);
+    pose = { ...pose, fov: clamp(pose.fov * factor, depth ? 2 : 0.25, 139) };
     invalidate();
   }
   function transform(type, dx, dy) {
@@ -389,7 +574,9 @@ function createSky(data, { canvas, renderer, texture, cancelAim, invalidate, act
       const q = pose.q
         .clone()
         .multiply(
-          new T.Quaternion().setFromEuler(new T.Euler(dy * speed, dx * speed * camera.aspect, 0, 'YXZ')),
+          new T.Quaternion().setFromEuler(
+            new T.Euler(dy * speed, dx * speed * camera.aspect, 0, 'YXZ'),
+          ),
         );
       pose = { ...pose, q };
     }
@@ -398,7 +585,9 @@ function createSky(data, { canvas, renderer, texture, cancelAim, invalidate, act
   let markerStart;
   function moved(e) {
     return (
-      e.detail && markerStart && Math.hypot(e.clientX - markerStart.x, e.clientY - markerStart.y) > 5
+      e.detail &&
+      markerStart &&
+      Math.hypot(e.clientX - markerStart.x, e.clientY - markerStart.y) > 5
     );
   }
   function down(e) {
@@ -423,15 +612,25 @@ function createSky(data, { canvas, renderer, texture, cancelAim, invalidate, act
   const context = (e) => {
     if (active) e.preventDefault();
   };
-  const events = { pointerdown: down, pointermove: move, lostpointercapture: end, contextmenu: context };
+  const events = {
+    pointerdown: down,
+    pointermove: move,
+    lostpointercapture: end,
+    contextmenu: context,
+  };
   for (const surface of [canvas, labels])
     for (const [type, handler] of Object.entries(events)) surface.addEventListener(type, handler);
   function render(delta, dirty, auto) {
     if (flight) {
       flight.elapsed += delta;
       const t = T.MathUtils.smoothstep(flight.elapsed, 0, 0.78);
-      pose = t === 1 ? resetPose : interpolateSky(flight.from, resetPose, t, flight.fit, camera.aspect);
-      if (t === 1) flight = null;
+      pose =
+        t === 1 ? flight.to : interpolateSky(flight.from, flight.to, t, flight.fit, camera.aspect);
+      depthAmount = T.MathUtils.lerp(flight.startDepth, Number(depth), t);
+      if (t === 1) {
+        if (flight.selectAtEnd) select();
+        flight = null;
+      }
       dirty = true;
     } else if (auto && !drag && !isOpen() && !hover) {
       transform('open', delta * 0.021, 0);
@@ -439,8 +638,14 @@ function createSky(data, { canvas, renderer, texture, cancelAim, invalidate, act
     }
     if (!dirty) return;
     placeSkyCamera(camera, pose);
-    model.render(renderer, camera, $('skyLines').checked);
+    model.render(renderer, camera, $('skyLines').checked, {
+      bounds: showBounds,
+      systems: showSystems,
+      opacity: 1 - T.MathUtils.smoothstep(depthAmount, 0, 0.22),
+      depth: depthAmount,
+    });
     if (delta !== 0) {
+      projectSystems();
       place();
       updateCard();
       const value =
@@ -450,6 +655,9 @@ function createSky(data, { canvas, renderer, texture, cancelAim, invalidate, act
   }
   return {
     enter,
+    goTo,
+    snapshot,
+    restore,
     leave,
     resize,
     action,
@@ -471,10 +679,12 @@ function createSky(data, { canvas, renderer, texture, cancelAim, invalidate, act
     },
     link(hosts) {
       linkSystems(stars, hosts);
+      directions = assignRegions(patterns, hosts);
+      model.setDirections(directions);
       directory.refresh();
       if (active) {
         setTitle();
-        select();
+        if (!flight?.selectAtEnd) select();
         invalidate();
       }
     },
@@ -483,8 +693,11 @@ function createSky(data, { canvas, renderer, texture, cancelAim, invalidate, act
       invalidate();
     },
     dispose() {
+      controls.remove();
+      locator.remove();
       for (const surface of [canvas, labels])
-        for (const [type, handler] of Object.entries(events)) surface.removeEventListener(type, handler);
+        for (const [type, handler] of Object.entries(events))
+          surface.removeEventListener(type, handler);
       directory.dispose();
       model.dispose();
     },

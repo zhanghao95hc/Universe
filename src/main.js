@@ -9,6 +9,7 @@ import { showHandSettings, previewGesture, dwellMs } from './hand-settings.js';
 import './hand-settings.css';
 import './console.css';
 import './sky.css';
+import './deep-space.css';
 import { setupWorkspace, updatePlayback } from './workspace.js';
 
 mountUI();
@@ -43,6 +44,7 @@ function report(message) {
   if (message && activeHand === 'point') $('notice').hidden = true;
   const { mode, isModel, focus } = current;
   const hint =
+    mode === 'deep' ? '张掌旋转星云或星团 · 食指停留返回星图' :
     isModel && !current.canExplode
       ? '拖动旋转，点选部件查看信息'
       : isModel
@@ -71,7 +73,7 @@ function onView(view) {
   const solar = mode === 'solar',
     near = mode === 'catalog',
     sky = mode === 'sky',
-    map = !solar && !isModel;
+    map = !solar && !isModel && mode !== 'deep';
   for (const button of buttons) select(button, button.dataset.model === (isModel ? mode : 'galaxy'));
   $('layers').hidden = !map;
   $('solarLink').hidden = sky;
@@ -82,8 +84,8 @@ function onView(view) {
   $('separate').hidden = !view.canExplode;
   $('orbitsRow').hidden = $('playingRow').hidden = !solar || !!focus;
   updatePlayback(solar && !focus ? system : null);
-  $('wireframeRow').hidden = map;
-  $('labelsRow').hidden = isModel || !!focus;
+  $('wireframeRow').hidden = map || mode === 'deep';
+  $('labelsRow').hidden = isModel || !!focus || mode === 'deep';
   select($('overview'), mode === 'overview');
   select($('catalog'), near);
   select($('constellations'), sky);
@@ -99,7 +101,7 @@ function onView(view) {
   text(
     $('pointHint'),
     timing(
-      isModel
+      mode === 'deep' ? '指向返回键，停留 1.5 秒' : isModel
         ? '指向并高亮模型部件'
         : focus
           ? '指向返回键，停留 1.5 秒'
@@ -117,6 +119,7 @@ function onView(view) {
   if (near || (solar && returnTo === 'catalog')) crumbs.push(['catalog', '近邻星表']);
   if (sky || view.skyName) crumbs.push(['sky', view.skyName || '星座']);
   if (view.fromDirectory) crumbs.push(['directory', '系统目录']);
+  if (mode === 'deep') crumbs.push(['deep', $('sceneTitle').textContent]);
   if (solar) crumbs.push(['solar', view.systemName]);
   if (focus) crumbs.push(['detail', system ? focus.planet?.letter || '恒星' : focus.name]);
   $('trail').replaceChildren();
@@ -131,6 +134,7 @@ function onView(view) {
     item.onclick = () => {
       if (item.tagName !== 'BUTTON') return;
       if (id === mode) studio.back();
+      else if (mode === 'deep' && id === returnTo) studio.back();
       else if (id === 'directory') studio.backToMap(true);
       else if (solar && id === returnTo) studio.backToMap();
       else navigate(id);

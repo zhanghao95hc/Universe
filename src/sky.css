@@ -126,6 +126,51 @@
   background: linear-gradient(120deg, #075d74, #052533);
   box-shadow: inset 0 0 10px #12ecfb30;
 }
+#skyDock .sky-overlay-controls {
+  display: flex;
+  gap: 5px;
+  border-left: 1px solid #135466;
+  padding-left: 10px;
+}
+#skyDock .sky-overlay-controls button {
+  padding: 0 10px;
+  font-size: 13px;
+}
+#skyDock #skySystems[aria-pressed='true'],
+#skyDock #skyRegionList {
+  border-color: #966837;
+  background: linear-gradient(160deg, #44301a, #190f06);
+  color: #ffd992;
+}
+#skyDock .sky-overlay-controls button:disabled {
+  color: #83a4b2;
+  opacity: 0.54;
+  border-color: #204156;
+  background: #081a29a6;
+  box-shadow: none;
+}
+.sky-system-marker {
+  position: absolute;
+  pointer-events: none;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  width: 22px;
+  height: 22px;
+  margin: -11px;
+  border-radius: 50%;
+  border: 1px solid #ffe7a6;
+  box-shadow: 0 0 8px #f7bb55ac, inset 0 0 6px #d394213d;
+}
+@container (max-width: 840px) {
+  #skyDock #skyList,
+  #skyDock [aria-pressed],
+  #skyDock .sky-overlay-controls button {
+    padding-inline: 7px;
+    font-size: 12px;
+  }
+  #skyDock { gap: 3px; }
+}
 #skyLabels {
   position: absolute;
   inset: 0;

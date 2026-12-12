@@ -117,6 +117,29 @@ export function placeSkyCamera(camera, pose) {
   camera.updateMatrixWorld();
 }
 
+export function serializeSkyPose(pose) {
+  return {
+    q: pose.q.toArray(),
+    target: pose.target.toArray(),
+    distance: pose.distance,
+    fov: pose.fov,
+  };
+}
+
+export function readSkyPose(state) {
+  const vector = (array, n) =>
+    Array.isArray(array) && array.length === n && array.every(Number.isFinite);
+  if (!state || !vector(state.q, 4) || !vector(state.target, 3)) return null;
+  const { fov, distance, depth } = state;
+  if (!Number.isFinite(fov) || fov < 0.25 || fov >= 180 || !Number.isFinite(distance)) return null;
+  const q = new Quaternion().fromArray(state.q);
+  const target = new Vector3().fromArray(state.target);
+  if (Math.abs(q.lengthSq() - 1) > 1e-5 || target.length() > 9000) return null;
+  if (depth ? distance <= 0 || distance > 9000 : distance !== 0 || target.lengthSq() > 0)
+    return null;
+  return { q: q.normalize(), target, distance, fov };
+}
+
 export function interpolateSky(from, to, t, fit = null, aspect = 1) {
   const q = from.q.clone().slerp(to.q, t);
   // During an orbit through the Solar neighbourhood turn around the stars,

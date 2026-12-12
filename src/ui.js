@@ -144,6 +144,8 @@ export function mountUI() {
     </g>
     <path id="diskArms" fill="none" stroke="#71a5cd" stroke-width="2.6" opacity=".4" stroke-linecap="round"/>
     <ellipse rx="8" ry="3.3" transform="rotate(-22)" fill="#b5d8ed66"/>
+    <g id="coverageMap" fill="#35edff" style="display:none"></g>
+    <path id="coverageArrow" stroke="#ffe4ab" stroke-dasharray="1.8 1.8" stroke-width="1.2" fill="none"/>
     <circle r="2.4" fill="#fff"/>
     <circle id="locatorSun" r="2.6" stroke="#55391b" fill="#ffc168"/>
     <g id="locatorTarget" fill="#60ffff">
@@ -151,6 +153,8 @@ export function mountUI() {
       <circle r="2" />
     </g>
    </svg>
+   <button id="coverageToggle" aria-pressed="false" title="显示已收录的行星系统分布">${icon('layers')}星表覆盖</button>
+   <span id="coverageNote" hidden></span>
    <div id="hostReticle" aria-hidden="true" hidden></div>
    <div id="systemHover" hidden></div>
    <div id="destinations" hidden aria-label="推荐行星系统"></div>
@@ -251,10 +255,12 @@ export function mountUI() {
   <p>按 I 收起或恢复两侧面板，按 F 全屏。摄像头开启时，沉浸模式只显示手部骨架。选择「校准」可按中心和四角的提示调整指针范围。短时丢失跟踪将暂停选择计时，成功后请移开食指。</p>
   <p>想看太阳附近的恒星，短暂指向金色太阳，再伸出小指并上移。想进入系统，保持食指指向太阳或已标记的宿主星 1.5 秒。未收录系统的区域仍可探索，示意星点不会触发进入。</p>
   <p>左上角显示取景中心相对银心的示意坐标，X 轴朝向太阳，Y 轴垂直银盘，Z 轴位于盘面。刻度表示取景半径，单位 pc（秒差距）。放大后的右上角是银盘俯视图，白点代表银心，金点代表太阳，青色圆圈标出当前星区。</p>
-  <p>进入系统后，移开食指，再指向行星停留可放大查看。返回时保留原来的位置和倍率。返回、目录、筛选与翻页也支持停留。目录可搜索行星或恒星，缺距离的记录仅在目录中展示。点击「天体数据」查看参数与文献。</p>
+  <p>进入系统后，移开食指，再指向行星停留可放大查看。返回时保留原来的位置和倍率。返回、目录、筛选与翻页也支持停留。目录可搜索行星或恒星，缺距离的记录保留在目录和天球方向图层。点击「天体数据」查看参数与文献。</p>
   <p>切换到近邻星表，可选择恒星查看距离和光谱型。选择其他模型后，食指指向“拆解模型”或“重新组装”停留 1.5 秒即可操作。也可拖动拆解滑块或按 E 键。</p>
   <h3>星座</h3><p>在银河星图选择「星座」，从地球视角辨认全天星座。通过星座目录搜索星座、恒星或 HIP 编号。点选或用食指停留 1.5 秒可切换星座、查看星名和距离，指向带金环的恒星可进入行星系统。</p>
   <p>选择「三维纵深」，张掌旋转，观察组成星座的恒星离太阳有多远。虚线指向太阳，缺少距离的恒星只在地球视角显示。「地球视角」按 J2000 星表方向展示全天，未按当地时刻和地平线裁剪。</p>
+  <h3>探索记录与天区</h3><p>按 Ctrl + K 或打开顶栏搜索，可直达太阳系天体、星座、深空目标或指定行星。收藏视角可以保存当前取景，在本机重新打开。选中「星表覆盖」查看已收录系统的投影密度，距离提示以三维取景中心为起点。</p>
+  <p>星座的天区系统按天球边界归类。天区中投影相邻的系统，在三维空间中可能相距遥远。缺少距离的目标只在方向图层和目录展示。</p>
   <h3>单手控制</h3><p>手掌朝向镜头，整只手放入取景框。尽量保持光线均匀。握拳平移、张掌旋转。缩放时伸直食指和小指，收起中指和无名指，拇指自然放松。伸出食指和中指保持 0.7 秒复位。单手校准可调整指针范围、灵敏度、缩放启动距离和停留时间。</p>
   <h3>日期与模型</h3><p>在太阳系全景选择「行星位置」，可按 UTC 日期计算近似位置。「导入 GLB」支持内嵌资源的本地模型。切换模型后如需再次查看，请重新选择文件。</p>
   <h3>鼠标与键盘</h3><p>左键拖动旋转，右键拖动平移，滚轮缩放。触屏可单指旋转、双指缩放或平移。</p>
@@ -267,7 +273,9 @@ export function mountUI() {
   <h3>银河系与近邻恒星</h3><p>银河旋臂、中心棒、局部星云和背景星团均为三维程序化示意，不参与系统选择。近邻视图取自 <a href="/catalog/LICENSE.txt" target="_blank" rel="noopener">HYG 4.1 · David Nash / Astronomy Nexus</a>，共 109,400 条距离太阳不超过 1,000 秒差距的恒星记录。星表覆盖不完整，颜色及亮度经过显示调整。</p>
   <p>星表经筛选、压缩和坐标变换，衍生数据按 <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a> 共享。</p>
   <h3>全天星座</h3><p>连线取自 Stellarium 现代星空，中文星名参考 Stellarium 中国星空，坐标、视星等和距离估计取自 HYG 4.1。星座连线用于辨认图案，与天区边界及恒星的物理联系无关。地球视角以日心近似，背景星云为装饰。<a href="/catalog/constellations.txt" target="_blank" rel="noopener">数据处理、署名与 CC BY-SA 4.0 许可</a></p>
-  <h3>系外行星</h3><p>宿主和已确认行星取自 <a href="https://doi.org/10.26133/NEA13" target="_blank" rel="noopener">NASA Exoplanet Archive · PSCompPars</a>，由加州理工学院运营。按宿主名称分组，距离缺失的记录只列入目录。<a href="/catalog/exoplanets.txt" target="_blank" rel="noopener">数据处理与署名</a></p>
+  <p>天区边界和归属计算来自 <a href="/catalog/sky-boundaries.txt" target="_blank" rel="noopener">Astronomy Engine · MIT</a>，独立于星座连线。</p>
+  <h3>深空天体</h3><p>位置与编号改编自 OpenNGC © Mattia Verga（CC BY-SA 4.0）。距离与亮度参考 NASA 哈勃梅西耶目录及摄影指南表 4。近景由程序生成，颜色和内部结构为示意。<a href="/catalog/deep-space.txt" target="_blank" rel="noopener">逐项来源与许可说明</a></p>
+  <h3>系外行星</h3><p>宿主和已确认行星取自 <a href="https://doi.org/10.26133/NEA13" target="_blank" rel="noopener">NASA Exoplanet Archive · PSCompPars</a>，由加州理工学院运营。按宿主名称分组，距离缺失的记录不绘制在三维银河中。<a href="/catalog/exoplanets.txt" target="_blank" rel="noopener">数据处理与署名</a></p>
   <p>多星系统只绘制目标宿主与已归档行星。恒星颜色参考温度，行星表面和方位均为想象示意。轨距和部分偏心率经过压缩。公转按已知周期比例加速，缺少有效周期的行星静止。每个系统可查各项参数的原始出处和估算标记。</p>
   <h3>太阳系</h3><p><a href="/solar/credits.txt" target="_blank" rel="noopener">Solar System Scope / INOVE · CC BY 4.0</a> 提供表面贴图，轨道参数参考 NASA/JPL。轨道距离经压缩，星体放大，初始相位用于展示，无法据此推算天空中的实时位置。</p>
   <h3>手势与其他模型</h3><p><a href="/vision/NOTICE.txt" target="_blank" rel="noopener">Google MediaPipe</a> 在设备本地识别单手。聚变核心和卫星是概念模型，锂原子中的电子轨道为教学示意。手掌全息图、模型封面与背景星云为 AI 绘制的示意美术，不代表观测数据。</p>`,

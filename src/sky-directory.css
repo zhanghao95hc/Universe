@@ -80,6 +80,28 @@
 }
 #skyDirectory .sky-results > button:is(:hover, :focus-visible, .aimed) {
   --chart: #ffca65;
+  border-color: #bd8f54;
+}
+#skyDirectory .sky-results .sky-system-card::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  flex: none;
+  background: #ffd380;
+  border-radius: 50%;
+  margin: 0 7px;
+  box-shadow: 0 0 10px #ffbb33aa;
+}
+#skyDirectory .sky-results .direction-only::before {
+  background: transparent;
+  border: 1px solid #ff92db;
+  box-shadow: 0 0 8px #fc71db73;
+}
+#skyDirectory .sky-system-card b {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 #skyDirectory .sky-results > button i {
   position: absolute;

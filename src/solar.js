@@ -396,6 +396,7 @@ function createMaps(onChange) {
   return { load, dispose };
 }
 
+export const solarIndex = definitions.map(({ id, name, kind }) => ({ id, name, kind }));
 export function createSolarSystem({ onChange } = {}) {
   const group = new THREE.Group();
   group.name = 'solar-system';

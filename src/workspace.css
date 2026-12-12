@@ -21,6 +21,22 @@ main.exploring #handMonitor, #viewport:fullscreen #handMonitor {
   color: #99f6ff; font-size: 12px; padding: 6px 9px;
 }
 #unlockRegion svg { width: 14px; height: 14px; }
+#coverageToggle, #coverageNote { display:none; }
+#scene[data-view=overview]:not(.approaching):not(:has(#navigator:not([hidden]))) #coverageToggle {
+  position:absolute; display:flex; bottom:90px; left:clamp(16px,1.7vw,40px); z-index:4;
+  color:#bfdae7; background:#041322cf; border:1px solid #28536b; padding:7px 10px;
+  gap:6px; font-size:12px; border-radius:4px;
+}
+#scene[data-view=overview] #coverageToggle[aria-pressed=true] {
+  border-color:#39dceb!important; color:#6bfaff!important;
+}
+#coverageToggle svg { width:15px; height:15px; }
+#scene[data-view=overview]:not(.approaching) #diskLocator.coverage { opacity:1; width:126px; }
+#scene[data-view=overview]:not(.approaching):not(:has(#navigator:not([hidden]))) #coverageNote {
+  position:absolute; display:block; bottom:92px; left:calc(clamp(16px,1.7vw,40px) + 105px);
+  font-size:12px; pointer-events:none; z-index:3; color:#ceedfc; padding:6px 9px;
+  background:#030e19c9; border-left:2px solid #33d1e1; max-width:calc(100% - 210px);
+}
 #unlockRegion:hover { color: #fff; border-color: #6bfaff; }
 #periodNote { color: #ffcf90; line-height: 1.5; margin: 4px 0; }
 #playingRow:has(:disabled) { opacity: .6; cursor: default; }
