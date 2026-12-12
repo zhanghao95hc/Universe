@@ -1,0 +1,38 @@
+# Dependencies, Vite caches and generated builds
+node_modules/
+.vite/
+.vite-temp/
+/dist/
+/dist-ssr/
+*.local
+
+# Environment files and local credentials
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Logs, test reports and temporary captures
+*.log
+logs/
+coverage/
+.nyc_output/
+playwright-report/
+test-results/
+blob-report/
+
+# Python data packing and temporary downloads
+__pycache__/
+*.py[cod]
+.venv/
+/public/catalog/*.tmp
+/hygdata_v41.csv
+
+# Editor and OS metadata
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+*~

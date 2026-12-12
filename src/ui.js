@@ -1,0 +1,283 @@
+import {
+  createIcons,
+  Aperture,
+  Video,
+  VideoOff,
+  Hand,
+  RotateCcw,
+  ChevronLeft,
+  ChevronRight,
+  Maximize,
+  Minimize,
+  Scan,
+  Focus,
+  Plus,
+  Minus,
+  Camera,
+  Orbit,
+  LockKeyhole,
+  Check,
+  X,
+  Info,
+  SlidersHorizontal,
+  Layers,
+  Box,
+  ExternalLink,
+  Mouse,
+  Crosshair,
+  Sun,
+  Sparkles,
+  Search,
+  Telescope,
+  FileUp,
+  CalendarDays,
+  Settings2,
+} from 'lucide';
+
+const icons = {
+  Aperture,
+  Video,
+  VideoOff,
+  Hand,
+  RotateCcw,
+  ChevronLeft,
+  ChevronRight,
+  Maximize,
+  Minimize,
+  Scan,
+  Focus,
+  Plus,
+  Minus,
+  Camera,
+  Orbit,
+  LockKeyhole,
+  Check,
+  X,
+  Info,
+  SlidersHorizontal,
+  Layers,
+  Box,
+  ExternalLink,
+  Mouse,
+  Crosshair,
+  Sun,
+  Sparkles,
+  Search,
+  Telescope,
+  FileUp,
+  CalendarDays,
+  Settings2,
+};
+export const $ = (id) => document.getElementById(id);
+export function drawIcons() {
+  createIcons({ icons, attrs: { 'stroke-width': 1.7, 'aria-hidden': 'true' } });
+}
+const icon = (name) => `<i data-lucide="${name}"></i>`;
+const tool = (id, name, label) =>
+  `<button id="${id}" class="tool" title="${label}" aria-label="${label}">${icon(name)}</button>`;
+const models = [
+  ['galaxy', '银河系星图', 'MILKY WAY'],
+  ['reactor', '聚变核心', 'FUSION CORE'],
+  ['satellite', '轨道卫星', 'SATELLITE'],
+  ['atom', '原子结构', 'LITHIUM-7'],
+];
+const gestures = [
+  [
+    'open',
+    '张开手掌',
+    '移动手掌旋转视角',
+    '旋转',
+    'M10 21V9a2 2 0 014 0v9-13a2 2 0 014 0v13-14a2 2 0 014 0v14-11a2 2 0 014 0v14q0 10-9 10-5 0-8-4l-6-8q-1-4 3-3l4 5Z',
+  ],
+  [
+    'point',
+    '食指指向',
+    '停留 1.5 秒进入系统',
+    '选择',
+    'M10 19V5a2.2 2.2 0 014.4 0v10q3-3 5 0 3-2 5 1 4-1 4 3v3q0 9-10 9-5 0-8-4l-6-7q-2-5 3-4l3 3Z M19 15v4m5-3v4',
+  ],
+  [
+    'pinch',
+    '拇指食指捏合',
+    '上移放大，下移缩小',
+    '缩放',
+    'M10 13Q6 9 4 13q-1 3 2 5l5 2q-1-5-5-4M6 17Q1 21 7 26l5 4q9 4 15-5l3-12q0-4-4-2l-3 7 3-12q-1-4-4-1l-4 12 1-12q-2-4-4 0l-2 11-3-3M11 20q6 0 6 6',
+  ],
+  [
+    'fist',
+    '握拳',
+    '移动拳头平移视角',
+    '平移',
+    'M5 16v-5a3 3 0 016 0v4-7a3 3 0 016 0v7-6a3 3 0 016 0v7-4a3 3 0 016 0v8q0 10-10 10h-5q-6 0-9-6L4 20q-1-4 3-4h10q3 2 0 5h-6m6-6q4 4 6 1 3 3 6-1',
+  ],
+  [
+    'reset',
+    '食指与中指伸出',
+    '保持 0.7 秒复位',
+    '重置',
+    'M11 19 6 6q0-4 4-2l6 11 4-12q3-3 4 1l-3 11q3-3 5 1 4-1 4 4l-1 3q-1 8-10 8-6 0-9-4l-6-7q0-5 4-3l7 5m6-7-1 5m6-4-1 5',
+  ],
+];
+const toggle = (id, label) =>
+  `<label class="toggle" id="${id}Row"><span>${label}</span><input type="checkbox" role="switch" id="${id}"><i></i></label>`;
+const heading = (name, title, en) =>
+  `<div class="panel-head">${icon(name)}<h2>${title}</h2><small>${en}</small></div>`;
+
+export function mountUI() {
+  $('app').innerHTML = `
+<header><div class="brand">${icon('aperture')}<strong>NEXUS <em>LAB</em></strong></div>
+ <span class="product">手势交互实验室</span><div id="system"><i></i><span id="headerStatus">摄像头未开启</span></div>
+ <button class="help" id="help" aria-label="操作指南">${icon('info')}<span>操作指南</span></button></header>
+<main data-pane="camera">
+ <aside class="left">
+  <section class="panel camera-panel">
+   <div class="panel-head">${icon('video')}<h2>摄像头预览</h2><button id="calibrate">${icon('settings-2')}单手校准</button></div>
+   <div class="camera-frame">
+    <video id="video" playsinline muted></video><canvas id="handCanvas"></canvas>
+    <div id="cameraPlaceholder"><div class="sensor">${icon('scan')}${icon('hand')}</div>
+    <span id="cameraMessage" role="status">开启摄像头以使用单手控制</span></div>
+    <span class="live" id="cameraLive">OFFLINE</span>
+   </div>
+   <button class="primary" id="cameraButton">${icon('video')}<span>开启摄像头</span></button>
+   <p class="privacy">${icon('lock-keyhole')}视频仅在本机处理，不上传或保存</p>
+  </section>
+  <section class="panel guide">${heading('hand', '单手操作', 'GESTURES')}
+   <div class="gestures">${gestures
+     .map(
+       ([key, title, hint, tag, path]) => `<div class="gesture" data-gesture="${key}">
+    <svg viewBox="0 0 34 34" aria-hidden="true"><path d="${path}"/></svg>
+    <div><b>${title}</b><span id="${key}Hint">${hint}</span></div><em>${tag}</em></div>`,
+     )
+     .join('')}</div>
+  </section>
+ </aside>
+ <section id="viewport" aria-label="三维交互视图">
+  <div class="viewport-head"><nav id="trail" aria-label="星图导航"></nav>
+   <div class="tools">${tool('screenshot', 'camera', '保存三维画面')}${tool('fullscreen', 'maximize', '全屏')}</div>
+  </div>
+  <div id="scene">
+   <div class="scene-label"><small id="eyebrow"></small><h1 id="sceneTitle"></h1><span id="subtitle"></span>
+    <div id="regionCoords" aria-label="取景中心相对银心的示意坐标，单位秒差距"></div>
+   </div>
+   <div id="targets"></div><div id="regionAim" aria-hidden="true" hidden></div><div id="handPointer" hidden></div>
+   <svg id="diskLocator" viewBox="-52 -52 104 104" role="img" aria-label="银河俯视方位图，白色为银心，金色为太阳，青色为取景中心">
+    <circle r="49" fill="#030e1cce" stroke="#285269"/>
+    <g fill="none" stroke="#376480" stroke-width=".75">
+      <circle r="41" stroke-dasharray="1 3"/><circle r="21"/>
+      <path d="M-46 0H46M0 -46V46" opacity=".6"/>
+      <path d="M-49 0h6M49 0h-6M0 -49v6M0 49v-6" stroke="#7eb6d0" stroke-width="1.5"/>
+    </g>
+    <path id="diskArms" fill="none" stroke="#71a5cd" stroke-width="2.6" opacity=".4" stroke-linecap="round"/>
+    <ellipse rx="8" ry="3.3" transform="rotate(-22)" fill="#b5d8ed66"/>
+    <circle r="2.4" fill="#fff"/>
+    <circle id="locatorSun" r="2.6" stroke="#55391b" fill="#ffc168"/>
+    <g id="locatorTarget" fill="#60ffff">
+      <circle id="locatorField" fill="#3bf5ff21" stroke="#4af6ff" stroke-width="1.2"/>
+      <circle r="2" />
+    </g>
+   </svg>
+   <div id="hostReticle" aria-hidden="true" hidden></div>
+   <div id="systemHover" hidden></div>
+   <div id="destinations" hidden aria-label="推荐行星系统"></div>
+   <button id="browseSystems" class="map-action" data-aim="browse" hidden>${icon('search')}<span>系统目录</span></button>
+   <button id="facts" class="map-action" hidden>${icon('info')}天体数据</button>
+   <button id="dateButton" class="map-action" hidden>${icon('calendar-days')}行星位置</button>
+   <div id="distances" hidden aria-label="星图缩放刻度">
+     <div class="scale-track" aria-hidden="true"><i></i></div>
+     <div id="scaleStops"></div>
+   </div>
+   <section id="navigator" aria-label="行星系统目录" hidden>
+     <div class="navigator-head"><h2>行星系统</h2><small id="systemCount"></small><button class="tool" aria-label="关闭目录" data-aim="dismiss">${icon('x')}</button></div>
+     <label class="system-input">${icon('search')}<input id="systemQuery" type="search" autocomplete="off" placeholder="搜恒星、行星或 HIP / HD 编号" aria-label="搜索行星系统"></label>
+     <div class="filter-bar"><button data-aim="filter:near">按距离</button><button data-aim="filter:multi">多行星</button><button data-aim="filter:imaged">直接成像</button><button data-aim="filter:unknown">距离未知</button></div>
+     <div id="systemResults"></div>
+     <div class="navigator-foot"><button data-aim="prev" aria-label="上一页">${icon('chevron-left')}上一页</button><output id="pageReadout"></output><button data-aim="next" aria-label="下一页">下一页${icon('chevron-right')}</button></div>
+   </section>
+   <button id="back" hidden>${icon('chevron-left')}<span></span></button>
+   <button id="separate" hidden>${icon('layers')}<span>拆解模型</span></button>
+   <div class="zoom">${tool('plus', 'plus', '放大')}${tool('fit', 'focus', '视角复位')}${tool('minus', 'minus', '缩小')}</div>
+   <div id="contextHint"></div>
+   <div id="renderError" role="alert" hidden>三维视图暂时无法显示，请开启浏览器图形加速后重新加载。<button onclick="location.reload()">重新加载</button></div>
+  </div>
+  <div id="infoCard" hidden></div>
+  <dialog id="dateDialog" aria-labelledby="dateTitle">
+    <div class="dialog-head"><h2 id="dateTitle">太阳系行星位置</h2>${tool('closeDate', 'x', '关闭日期选择')}</div>
+    <form id="ephemerisForm"><label for="solarDate">起始时刻 · UTC</label>
+      <input id="solarDate" type="datetime-local" min="1800-01-01T00:00" max="2050-12-31T23:59" required>
+      <p>按 NASA/JPL 近似轨道根数计算，适用 1800 至 2050 年。地球用地月质心近似，轨距仍按展示比例压缩。</p>
+      <p>定位后暂停公转。再次开启公转将从选定时刻加速演示。</p>
+      <div class="date-actions"><button type="button" id="demoPosition">恢复演示</button><button type="button" id="dateNow">此刻</button><button type="submit">定位</button></div>
+    </form>
+  </dialog>
+  <div class="status"><div>${icon('crosshair')}<span id="notice" role="status" hidden></span><span id="gestureStatus"></span></div><output id="magnification">1.0×</output></div>
+ </section>
+ <div class="mobile-tabs">${[
+   ['camera', 'video', '手势'],
+   ['models', 'box', '模型'],
+   ['display', 'sliders-horizontal', '控制'],
+ ]
+   .map(([id, ico, n]) => `<button data-pane="${id}">${icon(ico)}${n}</button>`)
+   .join('')}</div>
+ <aside class="right">
+  <section class="panel library"><div class="panel-head">${icon('layers')}<h2>模型选择</h2><button id="importModel">${icon('file-up')}导入 GLB</button></div>
+   <input id="modelFile" type="file" accept=".glb,model/gltf-binary" hidden>
+   <div class="models">${models.map(([id, cn, en]) => `<button class="model" data-model="${id}"><img src="/${id}.webp" alt=""><span><b>${cn}</b><small>${en}</small></span>${icon('check')}</button>`).join('')}</div>
+  </section>
+  <section class="panel controls">${heading('sliders-horizontal', '显示控制', 'DISPLAY')}
+   <div class="control-body">
+    <div id="layers"><div class="segmented"><button id="overview">银河星图</button><button id="catalog">近邻星表</button></div>
+     <select aria-label="定位恒星" id="findStar" hidden></select>
+     <button class="link" id="solarLink">${icon('sun')}进入太阳系${icon('chevron-right')}</button>
+    </div>
+    <button class="link" id="systemsLink" disabled>${icon('telescope')}<span>加载行星系统…</span>${icon('chevron-right')}</button>
+    <select id="findPlanet" aria-label="定位天体" hidden></select>
+    <div id="explosion"><label for="explode">拆解程度 <output id="explodeValue">0%</output></label><input type="range" id="explode" min="0" max="100" value="0" aria-label="拆解程度"></div>
+    ${toggle('autoRotate', '自动旋转')}${toggle('labels', '天体标记')}${toggle('orbits', '显示轨道')}${toggle('playing', '行星公转')}${toggle('wireframe', '线框模式')}
+    <button class="secondary" id="reset">${icon('rotate-ccw')}重置视角<kbd>R</kbd></button>
+   </div>
+  </section>
+ </aside>
+</main>
+<footer><div>${icon('mouse')}拖动旋转<span>·</span>滚轮缩放<span>·</span>右键平移</div><button id="sources">数据与素材来源 ${icon('external-link')}</button></footer>
+<dialog id="details"><div class="dialog-head"><h2 id="dialogTitle"></h2>${tool('close', 'x', '关闭')}</div><div id="dialogBody"></div></dialog>`;
+  drawIcons();
+  for (const button of document.querySelectorAll('.mobile-tabs button')) {
+    button.onclick = () => {
+      document.querySelector('main').dataset.pane = button.dataset.pane;
+    };
+  }
+  $('close').onclick = () => $('details').close();
+  $('details').onclick = (e) => {
+    if (e.target === $('details')) $('details').close();
+  };
+  $('help').onclick = () =>
+    dialog(
+      '操作指南',
+      `
+  <h3>自由探索银河</h3><p>伸出食指指向任意星区，看到青色准星后，用同一只手捏合拇指与食指并上移。松开后可再次捏合继续放大，下移拉远。未指向时从当前画面中心放大。也可以对准某处滚动滚轮，或先点选空白星区，再点击底部刻度。选择「银河全景」返回银心。</p>
+  <p>想看太阳附近的恒星，短暂指向金色太阳，再捏合上移。想进入系统，保持食指指向太阳或已标记的宿主星 1.5 秒。未收录系统的区域仍可探索，示意星点不会触发进入。</p>
+  <p>左上角显示取景中心相对银心的示意坐标，X 轴朝向太阳，Y 轴垂直银盘，Z 轴位于盘面。刻度表示取景半径，单位 pc（秒差距）。放大后的右上角是银盘俯视图，白点代表银心，金点代表太阳，青色圆圈标出当前星区。</p>
+  <p>进入系统后，移开食指，再指向行星停留可放大查看。返回时保留原来的位置和倍率。返回、目录、筛选与翻页也支持停留。目录可搜索行星或恒星，缺距离的记录仅在目录中展示。点击「天体数据」查看参数与文献。</p>
+  <p>切换到近邻星表，可选择恒星查看距离和光谱型。选择其他模型后，食指指向“拆解模型”或“重新组装”停留 1.5 秒即可操作。也可拖动拆解滑块或按 E 键。</p>
+  <h3>单手控制</h3><p>手掌朝向镜头，整只手放入取景框。尽量保持光线均匀。握拳平移、张掌旋转，拇指与食指捏合后上下移动缩放。伸出食指和中指保持 0.7 秒复位。可在单手校准中调整指针范围、灵敏度、捏合阈值和停留时间。</p>
+  <h3>日期与模型</h3><p>在太阳系全景选择「行星位置」，可按 UTC 日期计算近似位置。「导入 GLB」支持内嵌资源的本地模型。切换模型后如需再次查看，请重新选择文件。</p>
+  <h3>鼠标与键盘</h3><p>左键拖动旋转，右键拖动平移，滚轮缩放。触屏可单指旋转、双指缩放或平移。</p>
+  <p>方向键旋转，＋ / − 缩放，R 复位，F 全屏，Esc 退出全屏或返回上一级。相机图标仅保存三维画面。</p>`,
+    );
+  $('sources').onclick = () =>
+    dialog(
+      '数据与素材来源',
+      `
+  <h3>银河系与近邻恒星</h3><p>银河旋臂、中心棒、局部星云和背景星团均为三维程序化示意，不参与系统选择。近邻视图取自 <a href="/catalog/LICENSE.txt" target="_blank" rel="noopener">HYG 4.1 · David Nash / Astronomy Nexus</a>，共 109,400 条距离太阳不超过 1,000 秒差距的恒星记录。星表覆盖不完整，颜色及亮度经过显示调整。</p>
+  <p>星表经筛选、压缩和坐标变换，衍生数据按 <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a> 共享。</p>
+  <h3>系外行星</h3><p>宿主和已确认行星取自 <a href="https://doi.org/10.26133/NEA13" target="_blank" rel="noopener">NASA Exoplanet Archive · PSCompPars</a>，由加州理工学院运营。按宿主名称分组，距离缺失的记录只列入目录。<a href="/catalog/exoplanets.txt" target="_blank" rel="noopener">数据处理与署名</a></p>
+  <p>多星系统只绘制目标宿主与已归档行星。恒星颜色参考温度，行星表面和方位均为想象示意。轨距和部分偏心率经过压缩。公转按已知周期比例加速，缺少有效周期的行星静止。每个系统可查各项参数的原始出处和估算标记。</p>
+  <h3>太阳系</h3><p><a href="/solar/credits.txt" target="_blank" rel="noopener">Solar System Scope / INOVE · CC BY 4.0</a> 提供表面贴图，轨道参数参考 NASA/JPL。轨道距离经压缩，星体放大，初始相位用于展示，无法据此推算天空中的实时位置。</p>
+  <h3>手势与其他模型</h3><p><a href="/vision/NOTICE.txt" target="_blank" rel="noopener">Google MediaPipe</a> 在设备本地识别单手。聚变核心和卫星是概念模型，锂原子中的电子轨道为教学示意。</p>`,
+    );
+}
+function dialog(title, html) {
+  $('dialogTitle').textContent = title;
+  $('dialogBody').innerHTML = html;
+  $('details').showModal();
+}

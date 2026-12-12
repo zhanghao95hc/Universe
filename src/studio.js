@@ -1,0 +1,1125 @@
+import * as T from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { createGalaxy } from './galaxy.js';
+import { SUN_X } from './stellar-data.js';
+import { createSolarSystem } from './solar.js';
+import { createModel } from './models.js';
+import { describePart } from './parts.js';
+import { createTargets } from './targets.js';
+import { backgroundStars, fitDistance, stars } from './navigation.js';
+import { $ } from './ui.js';
+import { createExoSystem } from './exo-scene.js';
+import { loadExoplanets } from './exo-data.js';
+import { createHostLayer, buildAtlas, lightYears, shortName } from './exo-atlas.js';
+import {
+  GALAXY_RADIUS,
+  FIELD_PC,
+  MAX_ZOOM,
+  createRegionFocus,
+  mapPoint,
+  rescaleMap,
+  createZoomMotion,
+  approachPose,
+} from './galactic-zoom.js';
+import { createExplorer, describeWorld } from './explorer.js';
+
+const zero = new T.Vector3();
+const sunPosition = new T.Vector3(SUN_X, 0, 0);
+const headings = {
+  overview: ['MILKY WAY', '银河系', '银盘与旋臂为结构示意'],
+  catalog: ['HYG 4.1', '近邻星表', '距太阳 1,000 秒差距以内'],
+  solar: ['SOLAR SYSTEM', '太阳系', '轨道间距已压缩，天体大小经放大'],
+  reactor: ['FUSION CORE', '聚变核心', '概念模型'],
+  satellite: ['ORBITAL SATELLITE', '轨道卫星', '结构示意'],
+  atom: ['LITHIUM-7', '锂原子', '锂-7 · 电子轨道为教学示意'],
+  local: ['LOCAL  /  GLB', '本地模型', '仅在本机查看'],
+};
+const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+export function createStudio({ onView, report, notify, cancelAim }) {
+  const host = $('scene'),
+    canvas = document.createElement('canvas');
+  const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+  host.prepend(canvas);
+  canvas.setAttribute('aria-label', '三维模型，可拖动旋转、滚轮缩放和右键平移');
+  const scene = new T.Scene(),
+    eye = new T.PerspectiveCamera(38, 1, 0.003, 150);
+  scene.background = new T.Color('#030814');
+  const orbit = new OrbitControls(eye, canvas);
+  orbit.enableDamping = true;
+  orbit.dampingFactor = 0.11;
+  orbit.autoRotateSpeed = 0.85;
+  orbit.zoomSpeed = 1.15;
+  orbit.panSpeed = 0.8;
+  orbit.screenSpacePanning = true;
+  orbit.zoomToCursor = false;
+  const bg = backgroundStars();
+  scene.add(bg);
+  const targets = createTargets(activate);
+  const explorer = createExplorer({ activate, seekZoom, cancelAim });
+  const motion = createZoomMotion();
+  const region = createRegionFocus();
+  const reticle = $('regionAim');
+  const projected = new T.Vector3();
+  let showRegionUntil = 0,
+    wheelOrigin = null;
+  const field = {
+    zoom: 1,
+    pixelRatio: renderer.getPixelRatio(),
+    pc: FIELD_PC,
+    center: orbit.target,
+    anchorId: null,
+    sun: sunPosition,
+    ranked: [],
+  };
+  let passage = null,
+    resetArc = null;
+  let atlas,
+    starLayer,
+    system = null,
+    priorStar = null,
+    destroyed = false;
+  let previousMap = null,
+    localName = '',
+    date = null;
+  const ray = new T.Raycaster(),
+    cursor = new T.Vector2(),
+    offset = new T.Vector3();
+  let galaxy,
+    solar,
+    model,
+    mode = 'overview',
+    focus = null,
+    returnTo = 'overview',
+    catalogState = 'loading';
+  let w = 1,
+    h = 1,
+    standard = 1,
+    flight = null,
+    locked = false,
+    selected = null,
+    halted = false,
+    elapsed = 0,
+    dirty = true;
+  let last = performance.now(),
+    lastDraw = 0,
+    assembly = null,
+    fraction = 0;
+  const invalidate = () => {
+    dirty = true;
+  };
+  orbit.addEventListener('change', invalidate);
+  const disposeMode = (keepGalaxy = false) => {
+    if (model) {
+      model.dispose();
+      model = null;
+    }
+    if (solar) {
+      solar.dispose();
+      solar = null;
+    }
+    if (galaxy && !keepGalaxy) {
+      scene.remove(galaxy.group);
+      galaxy.dispose();
+      galaxy = null;
+    }
+  };
+  const isMap = () => mode === 'overview' || mode === 'catalog';
+  const itemTitle = () =>
+    focus?.name || system?.name || (mode === 'local' ? localName : headings[mode][1]);
+  const reading = () =>
+    mode === 'catalog'
+      ? catalogState === 'ready'
+        ? starLayer
+          ? '109,400 条 HYG 记录 · 青色星点可进入'
+          : '109,400 颗恒星 · J2000'
+        : catalogState === 'error'
+          ? '星表读取失败'
+          : '星表加载中'
+      : headings[mode][2];
+  function catalogChange({ state }) {
+    catalogState = state;
+    $('catalog').disabled = state !== 'ready';
+    if (state === 'error') notify('星表读取失败，可重新选择银河系星图重试');
+    if (mode === 'catalog' && !focus) $('subtitle').textContent = reading();
+    invalidate();
+  }
+  function pose() {
+    let center = zero.clone(),
+      dir = new T.Vector3(0, 16, 22),
+      radius = GALAXY_RADIUS;
+    if (mode === 'catalog') {
+      center.copy(focus?.position || galaxy.sunPosition);
+      radius = focus ? Math.max(0.004, Math.min(0.072, focus.dist * 0.00045)) : 0.52;
+      if (focus) dir.copy(eye.position).sub(orbit.target).normalize();
+    } else if (mode === 'solar') {
+      dir.set(0, 13, 17);
+      radius = 6.95;
+      if (focus) {
+        center.copy(focus.mesh.position);
+        radius = focus.radius * (focus.id === 'saturn' ? 3.4 : 1.85);
+        if (focus.id !== 'sun' && focus.id !== 'host') {
+          dir.copy(center).normalize().negate();
+          dir.applyAxisAngle(new T.Vector3(0, 1, 0), 0.77);
+          dir.y += 0.42;
+        }
+      }
+    } else if (model) {
+      dir.set(4, 3, 9);
+      const f = fraction;
+      radius = {
+        reactor: 2.44 + 1.72 * f,
+        satellite: 3.75 + 1.75 * f,
+        atom: 2.45 + 0.7 * f,
+        local: 2.35 + 1.3 * f,
+      }[mode];
+    }
+    const distance = fitDistance(radius, eye.aspect);
+    return { center, position: dir.setLength(distance).add(center), distance };
+  }
+  function resetMomentum() {
+    orbit.autoRotate = false;
+    orbit.enableDamping = false;
+    orbit.update();
+    orbit.enableDamping = true;
+  }
+  function limits() {
+    orbit.minDistance =
+      mode === 'catalog'
+        ? 0.0025
+        : focus
+          ? focus.radius * 1.24
+          : mode === 'overview'
+            ? standard / MAX_ZOOM
+            : mode === 'solar'
+              ? 0.65
+              : 1.1;
+    orbit.maxDistance =
+      mode === 'overview' ? standard : Math.max(standard * 2.8, mode === 'catalog' ? 3 : 45);
+    eye.near = mode === 'overview' ? 0.000005 : mode === 'catalog' ? 0.00005 : 0.003;
+    eye.far = Math.max(150, orbit.maxDistance + 30);
+    eye.updateProjectionMatrix();
+  }
+  function moveTo(pose, smooth = false, after) {
+    resetArc = null;
+    // Keep the previous distance through transitions across several orders
+    // of magnitude, even if the new map has different interaction limits.
+    const before = eye.position.clone();
+    const previousCenter = orbit.target.clone();
+    resetMomentum();
+    flight = null;
+    orbit.enabled = true;
+    if (smooth && !reduce.matches) {
+      const direction = before.sub(previousCenter);
+      const endDirection = pose.position.clone().sub(pose.center);
+      const fromDistance = direction.length(),
+        toDistance = endDirection.length();
+      const arc = new T.Quaternion().setFromUnitVectors(direction.normalize(), endDirection.normalize());
+      flight = {
+        direction,
+        arc,
+        fromDistance,
+        toDistance,
+        at: previousCenter,
+        target: pose.center,
+        start: performance.now(),
+        after,
+      };
+      orbit.maxDistance = Math.max(orbit.maxDistance, fromDistance);
+      orbit.minDistance = Math.min(orbit.minDistance, fromDistance);
+      orbit.enabled = false;
+    } else {
+      eye.position.copy(pose.position);
+      orbit.target.copy(pose.center);
+      orbit.update();
+      after?.();
+    }
+    invalidate();
+  }
+  function frame(smooth = false) {
+    const p = pose();
+    standard = p.distance;
+    limits();
+    moveTo(p, smooth);
+  }
+  function setView(
+    next,
+    detail = null,
+    smooth = false,
+    destination = null,
+    imported = null,
+    prepared = null,
+  ) {
+    endPassage();
+    clearRegion();
+    motion.stop(1);
+    const oldMode = mode;
+    const changed = oldMode !== next;
+    if (changed) $('wireframe').checked = false;
+    focus = detail;
+    mode = next;
+    system = destination;
+    date = null;
+    priorStar = null;
+    selected = null;
+    locked = false;
+    assembly = null;
+    fraction = 0;
+    disposeMode((isMap() || mode === 'solar') && catalogState !== 'error');
+    if (isMap() && !galaxy) {
+      galaxy = createGalaxy({ onCatalog: catalogChange });
+      scene.add(galaxy.group);
+      // Include the initially hidden detail shaders before the first pinch.
+      renderer.compile(galaxy.group, eye, scene);
+    }
+    if (galaxy) galaxy.group.visible = isMap();
+    if (next === 'solar') {
+      solar =
+        prepared || (system ? createExoSystem(system) : createSolarSystem({ onChange: invalidate }));
+      scene.add(solar.group);
+    } else if (!isMap()) {
+      model = imported || createModel(next);
+      scene.add(model.group);
+      model.wireframe($('wireframe').checked);
+    }
+    if (changed || model) $('explode').value = '0';
+    if (model) model.explode(0);
+    scene.background = model ? null : new T.Color('#030814');
+    host.dataset.view = mode;
+    bg.visible = mode !== 'catalog' && !model;
+    present();
+    frame(smooth);
+  }
+  function present() {
+    const [code] = headings[mode];
+    $('sceneTitle').textContent = itemTitle();
+    const view = {
+      mode,
+      focus,
+      returnTo,
+      system,
+      isModel: !!model,
+      canExplode: !!model && model.canExplode !== false,
+    };
+    onView(view);
+    explorer.update(view);
+    $('dateButton').hidden = mode !== 'solar' || !!system || !!focus;
+    if (starLayer) starLayer.points.visible = isMap() && !focus;
+    if (starLayer && mode === 'catalog' && !focus)
+      starLayer.setRange(1000, renderer.getPixelRatio(), true);
+    $('eyebrow').textContent = focus ? (focus.id || code).toUpperCase() : code;
+    $('subtitle').textContent = focus ? focus.kind || 'HYG 4.1 · J2000' : reading();
+    const info = $('infoCard');
+    info.hidden = !focus && !system;
+    if (system) {
+      $('eyebrow').textContent = focus?.planet ? 'EXOPLANET' : focus ? 'HOST STAR' : 'PLANETARY SYSTEM';
+      $('subtitle').textContent = focus?.planet
+        ? system.name + ' · 行星外观示意'
+        : focus
+          ? '宿主恒星 · 外观示意'
+          : '轨距与大小经过缩放';
+      describeWorld(system, focus);
+    } else if (mode === 'overview') {
+      explorer.scale(motion.value, orbit.target);
+    } else if (mode === 'local') {
+      $('subtitle').textContent = model.partCount + ' 个部件 · 本机加载';
+    } else if (mode === 'solar' && !focus && date) {
+      $('subtitle').textContent =
+        '起点 ' + date.toISOString().slice(0, 16).replace('T', ' ') + ' UTC · 近似位置';
+    } else if (focus) {
+      if (mode === 'solar') {
+        const detail = focus.au ? '轨道半长轴 ' + focus.au.toFixed(2) + ' AU' : '太阳系中心';
+        info.innerHTML =
+          '<b>半径约 ' +
+          focus.radiusKm.toLocaleString('zh-CN') +
+          ' km　·　' +
+          detail +
+          '</b><p>' +
+          focus.description +
+          '</p>';
+      } else {
+        info.innerHTML =
+          '<b>距太阳 ' +
+          focus.ly +
+          ' 光年　·　光谱型 ' +
+          (focus.spect || '未知') +
+          '</b><p>赤道坐标 X / Y / Z　' +
+          [focus.x, focus.y, focus.z].map((n) => n.toFixed(2)).join(' / ') +
+          ' pc</p>';
+      }
+    }
+    const back = $('back');
+    back.hidden = !focus && mode !== 'solar' && mode !== 'catalog';
+    back.querySelector('span').textContent =
+      focus && system
+        ? '返回系统全景'
+        : !focus && mode === 'solar' && returnTo === 'overview'
+          ? '返回星图'
+          : '返回' + headings[focus ? mode : mode === 'solar' ? returnTo : 'overview'][1];
+    const objects = [];
+    if (isMap() && !focus) {
+      objects.push({
+        id: 'solar',
+        name: '太阳系',
+        aria: '进入太阳系',
+        kind: 'beacon',
+        position: sunPosition,
+      });
+      if (mode === 'overview' && atlas) {
+        // Nearby hosts project onto the Sun at this scale. Two distant systems
+        // have room for leaders at their actual Galactic coordinates.
+        for (const [name, side] of [
+          ['MOA-2011-BLG-293L', -1],
+          ['Kepler-747', 1],
+        ]) {
+          const h = atlas.hosts.get('exo:' + name);
+          if (h?.position)
+            objects.push({
+              id: h.id,
+              name: h.name,
+              kind: 'deep-host',
+              host: h,
+              position: h.position,
+              side,
+              aria: '进入' + h.name,
+            });
+        }
+      }
+      if (mode === 'catalog') {
+        for (const star of [...stars].reverse()) {
+          const h = atlas?.aliasesByStar.get(star.id);
+          objects.push({
+            ...star,
+            kind: h ? 'catalog-star system-star' : 'catalog-star',
+            host: h,
+            aria: h ? '进入' + star.name : '查看' + star.name,
+          });
+        }
+        if (starLayer) objects.push(...starLayer.labels.slice(0, 9));
+      }
+    } else if (solar && !focus) {
+      for (const body of solar.bodies)
+        objects.push({
+          id: body.id,
+          name: body.name,
+          kind: 'planet',
+          label: system ? body.planet?.letter || '恒星' : body.name,
+          position: body.mesh.position,
+          radius: body.radius,
+        });
+    } else if (mode === 'catalog' && focus) {
+      objects.push({
+        id: focus.id,
+        kind: 'pin',
+        position: focus.position,
+        name: focus.name,
+        aria: '返回近邻星表',
+      });
+    }
+    if (solar) for (const body of solar.bodies) body.mesh.visible = !focus || body === focus;
+    targets.set(objects);
+    report();
+    invalidate();
+  }
+  function activate(id, hand = false) {
+    if (passage) return;
+    // A direct choice supersedes the current flight. Hand input stays
+    // suspended while flying so the moving target cannot select itself.
+    if (id === 'back') {
+      back();
+      return;
+    }
+    if (explorer.action(id, hand)) return;
+    const destination =
+      atlas?.hosts.get(id) || (mode === 'catalog' && atlas?.aliasesByStar.get(id)) || null;
+    if ((isMap() || solar) && (id === 'solar' || destination)) {
+      explorer.close();
+      const origin = destination ? destination.position : sunPosition;
+      if (!solar) {
+        returnTo = mode;
+        // A shortcut may select a system far outside this small field.
+        // Don't stage a fly-through from an unrelated part of the disk.
+        const screen = origin && projected.copy(origin).project(eye);
+        previousMap = {
+          mode,
+          position: eye.position.clone(),
+          target: orbit.target.clone(),
+          focus,
+          standard,
+          anchorId: field.anchorId,
+          direct:
+            mode === 'overview' &&
+            (!screen || Math.max(Math.abs(screen.x), Math.abs(screen.y), Math.abs(screen.z)) > 1),
+        };
+      }
+      if (solar || !origin || previousMap.direct || reduce.matches) {
+        setView('solar', null, false, destination);
+        return;
+      }
+      const start = origin.clone();
+      if (mode === 'overview') {
+        const asset = destination
+          ? createExoSystem(destination)
+          : createSolarSystem({ onChange: invalidate });
+        beginPassage(asset, start, destination, false);
+        return;
+      }
+      const end = eye.position.clone().sub(orbit.target).setLength(0.025).add(start);
+      targets.set([]);
+      mark(null);
+      report('正在进入' + (destination?.name || '太阳系') + '…');
+      moveTo({ position: end, center: start }, true, () => setView('solar', null, false, destination));
+      return;
+    }
+    if (mode === 'catalog' && focus?.id === id) {
+      back();
+      return;
+    }
+    const item = (solar?.bodies || stars).find((o) => o.id === id);
+    if (!item || model || mode === 'overview') return;
+    focus = item;
+    present();
+    frame(true);
+  }
+  function back() {
+    if (passage) return;
+    if (explorer.isOpen()) return explorer.close();
+    if (focus) {
+      focus = null;
+      present();
+      frame(true);
+    } else if (mode === 'solar') backToMap();
+    else if (mode === 'catalog') setView('overview', null, true);
+    else if (mode === 'overview' && motion.value > 1.001) seekZoom(1);
+  }
+  function backToMap() {
+    if (mode !== 'solar' || passage) return;
+    if (focus) {
+      focus = null;
+      present();
+    }
+    if (
+      previousMap?.mode === 'overview' &&
+      !previousMap.direct &&
+      (!system || system.position) &&
+      !reduce.matches
+    ) {
+      const depart = () => beginPassage(solar, system?.position || sunPosition, system, true);
+      const home = pose();
+      if (eye.position.distanceTo(home.position) > 0.15 || orbit.target.length() > 0.1) {
+        standard = home.distance;
+        limits();
+        moveTo(home, true, depart);
+      } else depart();
+      return;
+    }
+    restoreMap();
+  }
+  function restoreMap() {
+    const saved = previousMap;
+    setView(returnTo, saved?.focus);
+    if (saved?.mode === returnTo) {
+      const position = saved.position
+        .clone()
+        .sub(saved.target)
+        .multiplyScalar(standard / saved.standard)
+        .add(saved.target);
+      moveTo({ position, center: saved.target });
+      if (mode === 'overview') {
+        motion.stop(standard / position.distanceTo(saved.target));
+        field.anchorId = saved.anchorId;
+      }
+    }
+    previousMap = null;
+  }
+  function reset() {
+    clearRegion();
+    if (passage) {
+      endPassage();
+      present();
+      frame();
+      motion.stop(1);
+      return;
+    }
+    if (mode === 'overview' && !flight) {
+      explorer.close();
+      resetMomentum();
+      seekZoom(1);
+      const p = pose();
+      if (!reduce.matches) {
+        const from = eye.position.clone().sub(orbit.target).normalize();
+        resetArc = {
+          from,
+          arc: new T.Quaternion().setFromUnitVectors(from, p.position.normalize()),
+          elapsed: 0,
+        };
+      } else frame();
+      return;
+    }
+    if (model) {
+      $('explode').value = 0;
+      assembly = null;
+      fraction = 0;
+      model.explode(0);
+      model.select(null);
+      selected = null;
+    }
+    present();
+    frame();
+  }
+  function resize() {
+    const tw = host.clientWidth,
+      th = host.clientHeight;
+    if (!tw || !th) return;
+    const keep = standard > 0 ? eye.position.distanceTo(orbit.target) / standard : 1;
+    w = tw;
+    h = th;
+    renderer.setSize(w, h, false);
+    eye.aspect = w / h;
+    eye.updateProjectionMatrix();
+    if (!flight && !passage && (galaxy || solar || model)) {
+      standard = pose().distance;
+      limits();
+      eye.position
+        .sub(orbit.target)
+        .setLength(keep * standard)
+        .add(orbit.target);
+      orbit.update();
+    }
+    invalidate();
+  }
+  function clearMapAim() {
+    cancelAim();
+    canvas.style.cursor = 'grab';
+  }
+  function clearRegion() {
+    region.clear();
+    field.anchorId = null;
+    wheelOrigin = null;
+    showRegionUntil = 0;
+    reticle.hidden = true;
+  }
+  function pointRegion(x, y, hit, manual = false) {
+    if (mode !== 'overview' || flight || passage) return false;
+    // Moving across the disk to reach a control must not select the
+    // patch immediately above the scale or underneath the directory.
+    if (explorer.isOpen() || hit?.button || hit?.id === 'back') {
+      region.cancelPreview();
+      return false;
+    }
+    if (!manual && motion.active) return false;
+    const id = hit?.host?.id || (hit?.id === 'solar' ? 'solar' : null);
+    const point = id ? hit.position : mapPoint(eye, orbit.target, x, y);
+    region.aim(point, id, performance.now());
+    wheelOrigin = null;
+    if (manual) lockRegion();
+    return true;
+  }
+  function lockRegion() {
+    const now = performance.now();
+    if (!region.preview(now)) return;
+    const anchor = region.commit(motion.value, now);
+    field.anchorId = anchor.id;
+    showRegionUntil = now + 1800;
+    invalidate();
+  }
+  function displayRegion(pending, now) {
+    const pin = pending || region.anchor;
+    const visible = pin && (pending ? !pin.id : motion.active || now < showRegionUntil);
+    if (!visible || explorer.isOpen()) {
+      if (!reticle.hidden) reticle.hidden = true;
+      return;
+    }
+    const p = projected.copy(pin.point).project(eye);
+    reticle.hidden = Math.abs(p.x) > 1 || Math.abs(p.y) > 1 || Math.abs(p.z) > 1;
+    reticle.style.transform =
+      'translate3d(' + ((1 + p.x) * w) / 2 + 'px,' + ((1 - p.y) * h) / 2 + 'px,0)';
+    reticle.classList.toggle('fixed', !pending);
+  }
+  function seekZoom(value) {
+    if (mode !== 'overview' || flight || passage) return;
+    if (value === 1) clearRegion();
+    else lockRegion();
+    clearMapAim();
+    resetArc = null;
+    motion.seek(value, true);
+    invalidate();
+  }
+  // Wheel and trackpad events over labels should work exactly as on the canvas.
+  function wheel(e) {
+    if (mode !== 'overview' || explorer.isOpen() || e.target.closest('#navigator')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.deltaY < 0 && !flight && !passage) {
+      // Reusing the same world point during a trackpad stroke keeps the
+      // moving image from dragging the focus past the requested region.
+      const box = canvas.getBoundingClientRect();
+      const x = (e.clientX - box.left) / box.width,
+        y = (e.clientY - box.top) / box.height;
+      if (!wheelOrigin || Math.hypot(e.clientX - wheelOrigin.x, e.clientY - wheelOrigin.y) > 8) {
+        const hit = pick(x, y);
+        const direct =
+          e.target.closest('.target') || (hit && Math.hypot(hit.x - x * w, hit.y - y * h) <= 6);
+        pointRegion(x, y, direct ? hit : null, true);
+        wheelOrigin = { x: e.clientX, y: e.clientY };
+      }
+    }
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 100 : 1;
+    zoom(Math.exp(T.MathUtils.clamp(e.deltaY * unit * (e.ctrlKey ? 0.009 : 0.0032), -1.75, 1.75)));
+  }
+  host.addEventListener('wheel', wheel, { capture: true, passive: false });
+  orbit.addEventListener('start', () => {
+    if (mode === 'overview') {
+      resetArc = null;
+      clearRegion();
+      clearMapAim();
+    }
+  });
+  function stepZoom(delta) {
+    // OrbitControls owns touch pinches and middle-button dolly. Fold those
+    // changes into the same damped response as wheel and single-hand gestures.
+    const current = motion.value;
+    const raw = standard / eye.position.distanceTo(orbit.target);
+    if (Math.abs(raw / current - 1) > 0.000001) motion.by(current / raw);
+    if (!motion.active && !resetArc && Math.abs(raw / current - 1) <= 0.000001) return;
+    const { zoom, centerRatio } = motion.step(delta, reduce.matches);
+    offset
+      .copy(eye.position)
+      .sub(orbit.target)
+      .setLength(standard / current);
+    eye.position.copy(orbit.target).add(offset);
+    rescaleMap(eye.position, orbit.target, current, zoom, region.anchor);
+    if (zoom === 1 && current > 1) clearRegion();
+    // Resetting an already full-width but panned map has no dolly motion.
+    if (centerRatio !== 1 && zoom === 1 && current === 1) {
+      offset.copy(eye.position).sub(orbit.target);
+      orbit.target.multiplyScalar(centerRatio);
+      eye.position.copy(orbit.target).add(offset);
+    }
+    if (resetArc) {
+      resetArc.elapsed += delta;
+      const t = T.MathUtils.smoothstep(resetArc.elapsed, 0, 0.5);
+      const rotation = new T.Quaternion().slerp(resetArc.arc, t);
+      eye.position
+        .copy(resetArc.from)
+        .applyQuaternion(rotation)
+        .setLength(standard / zoom)
+        .add(orbit.target);
+      if (t === 1) resetArc = null;
+    }
+    invalidate();
+  }
+  // During entry both 3D spaces are drawn by the same camera. The selected
+  // host stays at its catalog XYZ until the orbits fill the viewport, then
+  // we change units to the much larger, locally centered planetary scene.
+  function beginPassage(asset, origin, destination, outbound) {
+    clearRegion();
+    resetMomentum();
+    resetArc = flight = null;
+    clearMapAim();
+    const map = previousMap;
+    const scale = fitDistance(GALAXY_RADIUS, eye.aspect) / map.standard;
+    const position = map.position.clone().sub(map.target).multiplyScalar(scale).add(map.target);
+    passage = {
+      asset,
+      origin,
+      destination,
+      outbound,
+      position,
+      target: map.target,
+      elapsed: 0,
+      zoom: map.standard / map.position.distanceTo(map.target),
+    };
+    if (galaxy) galaxy.group.visible = true;
+    if (starLayer) starLayer.points.visible = true;
+    if (!asset.group.parent) scene.add(asset.group);
+    asset.group.position.copy(origin);
+    asset.group.visible = false;
+    orbit.enabled = false;
+    // Start linking the sphere shaders while the orbits are still too
+    // small to draw. Compiling on first visible frame would interrupt motion.
+    if (!outbound) renderer.compile(asset.group, eye, scene);
+    eye.near = 0.000001;
+    eye.updateProjectionMatrix();
+    host.classList.add('approaching');
+    targets.set([]);
+    report(outbound ? '正在返回星图…' : '正在进入' + (destination?.name || '太阳系') + '…');
+    invalidate();
+  }
+  function endPassage(keep = false) {
+    if (!passage) return;
+    const { asset } = passage;
+    passage = null;
+    asset.group.position.setScalar(0);
+    asset.group.scale.setScalar(1);
+    asset.group.visible = true;
+    if (asset !== solar && !keep) asset.dispose();
+    if (galaxy) galaxy.group.visible = isMap();
+    if (starLayer) starLayer.points.visible = isMap() && !focus;
+    orbit.enabled = true;
+    host.classList.remove('approaching');
+    starLayer?.setOpacity(1);
+  }
+  function stepPassage(delta) {
+    const p = passage;
+    p.elapsed += delta;
+    const progress = reduce.matches ? 1 : Math.min(1, p.elapsed / 0.93);
+    const fraction = p.outbound ? 1 - progress : progress;
+    const { opacity, size, distance } = approachPose(p, p.origin, fraction, orbit.target, eye.position);
+    eye.near = distance * 0.002;
+    eye.updateProjectionMatrix();
+    eye.lookAt(orbit.target);
+    eye.updateMatrixWorld();
+    const group = p.asset.group;
+    group.visible = size > 0.001;
+    group.scale.setScalar((Math.max(0.001, size) * distance) / fitDistance(6.95, eye.aspect));
+    p.asset.update({ playing: false, orbitsVisible: $('orbits').checked, wireframe: false });
+    galaxy?.update({ time: elapsed, distance, zoom: p.zoom, opacity, center: orbit.target });
+    starLayer?.setOpacity(opacity);
+    bg.material.opacity = T.MathUtils.lerp(1, skyOpacity(p.zoom), opacity);
+    bg.position.copy(eye.position);
+    renderer.render(scene, eye);
+    if (progress === 1) {
+      endPassage(true);
+      if (p.outbound) restoreMap();
+      else setView('solar', null, false, p.destination, null, p.asset);
+    }
+  }
+  function skyOpacity(zoom) {
+    return 1 - 0.84 * T.MathUtils.smoothstep(Math.log2(zoom), 1, 5);
+  }
+  function zoom(factor) {
+    if (flight || passage) return;
+    if (mode === 'overview') {
+      if (factor < 1) lockRegion();
+      if (!motion.active) clearMapAim();
+      resetArc = null;
+      motion.by(factor);
+      invalidate();
+      return;
+    }
+    const v = eye.position.sub(orbit.target);
+    v.setLength(T.MathUtils.clamp(v.length() * factor, orbit.minDistance, orbit.maxDistance)).add(
+      orbit.target,
+    );
+    orbit.update();
+    invalidate();
+  }
+  function transform(type, dx, dy) {
+    if (flight || passage) return;
+    if (mode === 'overview' && type === 'pinch') lockRegion();
+    if (!dx && !dy) return;
+    if (type === 'pinch') return zoom(Math.exp(dy * (mode === 'overview' ? 7.5 : 3.2)));
+    if (mode === 'overview') clearRegion();
+    if (type === 'open') {
+      const spherical = new T.Spherical().setFromVector3(offset.copy(eye.position).sub(orbit.target));
+      spherical.theta -= dx * 4.1;
+      spherical.phi = T.MathUtils.clamp(spherical.phi - dy * 3.6, 0.035, Math.PI - 0.035);
+      eye.position.copy(orbit.target).add(offset.setFromSpherical(spherical));
+    } else if (type === 'fist') {
+      const scale = eye.position.distanceTo(orbit.target) * 0.94;
+      offset.setFromMatrixColumn(eye.matrixWorld, 0).multiplyScalar(-dx * scale * eye.aspect);
+      offset.addScaledVector(new T.Vector3().setFromMatrixColumn(eye.matrixWorld, 1), dy * scale);
+      eye.position.add(offset);
+      orbit.target.add(offset);
+    }
+    orbit.update();
+    invalidate();
+  }
+  function pick(x, y, hand = false) {
+    if (flight || passage) return null;
+    if (hand) {
+      const control = explorer.pick(x * w, y * h);
+      if (control || explorer.isOpen()) return control;
+      if (mode === 'overview' && motion.active) return null;
+      const el = model ? $('separate') : $('back');
+      if (
+        !el.hidden &&
+        x * w >= el.offsetLeft - 14 &&
+        x * w <= el.offsetLeft + el.offsetWidth + 14 &&
+        y * h >= el.offsetTop - 14 &&
+        y * h <= el.offsetTop + el.offsetHeight + 14
+      ) {
+        return { id: el.id, name: el.textContent };
+      }
+    }
+    if (model) {
+      ray.setFromCamera(cursor.set(2 * x - 1, 1 - 2 * y), eye);
+      return ray.intersectObjects(model.parts, false)[0]?.object || null;
+    }
+    const label = targets.closest(x * w, y * h, hand);
+    if (starLayer?.points.visible) {
+      // A deliberate fingertip on a labeled star must win over survey
+      // points packed into the same few pixels.
+      if (
+        hand &&
+        label &&
+        (label.host || label.kind === 'beacon') &&
+        Math.hypot(label.x - x * w, label.y - y * h) <
+          (label.kind === 'beacon' ? 11 : priorStar?.id === label.id ? 20 : 14)
+      )
+        return label;
+      const dot = starLayer.closest(x * w, y * h, hand, priorStar);
+      if (
+        label?.box &&
+        Math.abs(label.box.x - x * w) < label.box.width / 2 &&
+        Math.abs(label.box.y - y * h) < 15
+      )
+        return label;
+      if (
+        dot &&
+        (!label ||
+          Math.hypot(dot.x - x * w, dot.y - y * h) <
+            Math.min(11, Math.hypot(label.x - x * w, label.y - y * h)))
+      )
+        return dot;
+    }
+    return label;
+  }
+  function mark(item, progress = 0) {
+    locked = !!item && !item.isMesh;
+    explorer.mark(item, progress);
+    priorStar = item?.host ? item : null;
+    const reticle = $('hostReticle');
+    reticle.hidden = !priorStar || !!priorStar.el;
+    if (!reticle.hidden) {
+      reticle.style.transform = 'translate3d(' + item.x + 'px,' + item.y + 'px,0)';
+    }
+    const tip = $('systemHover');
+    tip.hidden = !priorStar || item.kind === 'deep-host';
+    if (!tip.hidden) {
+      const hst = priorStar.host;
+      tip.textContent =
+        shortName(hst) + '  ·  ' + lightYears(hst) + '  ·  ' + hst.planets.length + ' 颗行星';
+      tip.style.left = Math.max(124, Math.min(w - 124, item.x)) + 'px';
+      tip.style.top = (item.y < 60 ? item.y + 41 : item.y - 42) + 'px';
+    }
+    $('back').classList.toggle('aimed', item?.id === 'back');
+    $('separate').classList.toggle('aimed', item?.id === 'separate');
+    if (model) {
+      const part = item?.isMesh ? item : null;
+      if (selected !== part) {
+        model.select(part);
+        selected = part;
+        invalidate();
+        const info = $('infoCard');
+        info.hidden = !part;
+        if (part) {
+          const title = document.createElement('b'),
+            explanation = document.createElement('p');
+          title.textContent = part.name;
+          explanation.textContent = model.description?.(part) ?? describePart(part.name);
+          info.replaceChildren(title, explanation);
+        }
+      }
+    } else targets.mark(item?.el ? item : null, progress);
+  }
+  function applyExplosion(amount) {
+    const old = standard;
+    fraction = amount;
+    model.explode(fraction);
+    standard = pose().distance;
+    zoom(standard / old);
+    invalidate();
+  }
+  function explode(animate = false) {
+    if (!model) return;
+    const amount = Number($('explode').value) / 100;
+    assembly = null;
+    if (animate && !reduce.matches) assembly = { start: performance.now(), from: fraction, to: amount };
+    else applyExplosion(amount);
+  }
+  function render(now) {
+    const delta = Math.min(0.08, (now - last) * 0.001);
+    last = now;
+    if (halted || document.hidden) return;
+    if (passage) {
+      stepPassage(delta);
+      lastDraw = now;
+      return;
+    }
+    if (assembly) {
+      const { start, from, to } = assembly;
+      const t = T.MathUtils.clamp((now - start) / 500, 0, 1);
+      applyExplosion(T.MathUtils.lerp(from, to, t * t * (3 - 2 * t)));
+      if (t >= 1) assembly = null;
+    }
+    const before = !!flight;
+    const aiming =
+      locked || targets.hovered() || explorer.isOpen() || !!document.querySelector('dialog[open]');
+    const moving = solar && $('playing').checked && !aiming && !focus && !flight;
+    if (flight) {
+      const f = flight,
+        t = Math.min(1, (now - f.start) / 700),
+        a = t * t * (3 - 2 * t);
+      orbit.target.lerpVectors(f.at, f.target, a);
+      const d = f.fromDistance * (f.toDistance / f.fromDistance) ** a;
+      const q = new T.Quaternion().slerp(f.arc, a);
+      eye.position.copy(f.direction).applyQuaternion(q).multiplyScalar(d).add(orbit.target);
+      if (t >= 1) {
+        flight = null;
+        orbit.enabled = true;
+        limits();
+        f.after?.();
+      }
+      dirty = true;
+    }
+    if (passage) return;
+    const overview = mode === 'overview';
+    if (overview && !before) stepZoom(delta);
+    const pointing = overview && region.preview(now);
+    orbit.autoRotate =
+      $('autoRotate').checked && !aiming && !pointing && !before && !motion.active && !resetArc;
+    orbit.update(delta);
+    if (overview) {
+      eye.updateMatrixWorld();
+      displayRegion(pointing, now);
+    }
+    const twinkle = overview && motion.value < 12 && !reduce.matches;
+    elapsed += delta;
+    if (!dirty && !moving && (!twinkle || now - lastDraw < 100)) return;
+    if (now - lastDraw < 15 && !motion.active && !flight && !resetArc) return;
+    dirty = false;
+    lastDraw = now;
+    const distance = eye.position.distanceTo(orbit.target);
+    const magnification = standard / distance;
+    if (galaxy?.group.visible)
+      galaxy.update({
+        time: elapsed,
+        distance,
+        zoom: overview ? magnification : 1,
+        center: orbit.target,
+        catalogOnly: mode === 'catalog',
+      });
+    if (solar)
+      solar.update({
+        delta,
+        time: elapsed,
+        playing: moving,
+        orbitsVisible: !focus && $('orbits').checked,
+        wireframe: $('wireframe').checked,
+      });
+    bg.position.copy(eye.position);
+    bg.material.opacity = overview ? skyOpacity(magnification) : 1;
+    if (overview) {
+      field.zoom = Math.max(1, magnification);
+      field.pc = FIELD_PC / field.zoom;
+      field.sunStrength = galaxy.sunStrength;
+    }
+    if (!overview) eye.updateMatrixWorld();
+    if (starLayer?.points.visible) starLayer.project(eye, w, h, overview ? field : null);
+    if (overview) explorer.scale(field.zoom, orbit.target, starLayer?.visibleCount);
+    renderer.render(scene, eye);
+    targets.place(eye, w, h, !flight && ($('labels').checked || !!focus), overview ? field : null);
+    const value = magnification.toFixed(1) + '×';
+    if ($('magnification').textContent !== value) $('magnification').textContent = value;
+  }
+  function save() {
+    const background = scene.background;
+    if (!background) scene.background = new T.Color('#091824');
+    renderer.render(scene, eye);
+    scene.background = background;
+    invalidate();
+    canvas.toBlob((blob) => {
+      if (!blob) return notify('保存失败，请重试');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'NEXUS-' + itemTitle() + '.png';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      notify('已导出三维画面');
+    });
+  }
+  function refresh() {
+    model?.wireframe($('wireframe').checked);
+    invalidate();
+  }
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    halted = true;
+    $('renderError').hidden = false;
+  });
+  canvas.addEventListener('webglcontextrestored', () => {
+    halted = false;
+    $('renderError').hidden = true;
+    invalidate();
+  });
+  const observer = new ResizeObserver(resize);
+  resize();
+  observer.observe(host);
+  setView('overview');
+  async function requestAtlas() {
+    $('systemsLink').disabled = true;
+    $('systemsLink').querySelector('span').textContent = '加载行星系统…';
+    try {
+      const data = await loadExoplanets();
+      if (destroyed) return;
+      atlas = buildAtlas(data);
+      starLayer = createHostLayer(atlas);
+      field.ranked = starLayer.ranked;
+      starLayer.points.visible = false;
+      scene.add(starLayer.points);
+      for (const option of $('findStar').options) {
+        const host = atlas.aliasesByStar.get(option.value);
+        if (host) option.text += ' · ' + host.planets.length + ' 颗行星';
+      }
+      explorer.load(atlas);
+      if (isMap() && !passage) present();
+    } catch (error) {
+      if (destroyed) return;
+      console.warn('无法读取系外行星目录', error);
+      $('systemsLink').disabled = false;
+      $('systemsLink').querySelector('span').textContent = '重试加载行星系统';
+      $('systemsLink').onclick = requestAtlas;
+    }
+  }
+  requestAtlas();
+  renderer.setAnimationLoop(render);
+  return {
+    setView,
+    setLocal(asset, name) {
+      localName = name;
+      setView('local', null, false, null, asset);
+    },
+    setDate(value) {
+      if (!solar?.setDate || focus) return;
+      $('playing').checked = false;
+      solar.setDate(value);
+      date = value;
+      present();
+      frame();
+    },
+    getDate: () => date,
+    activate,
+    back,
+    backToMap,
+    reset,
+    zoom,
+    transform,
+    pointRegion,
+    clearRegion,
+    pick,
+    mark,
+    explode,
+    refresh,
+    save,
+    canvas,
+    isFlying: () => !!flight || !!passage,
+    bodies: () => solar?.bodies || [],
+    dispose() {
+      destroyed = true;
+      host.removeEventListener('wheel', wheel, true);
+      endPassage();
+      explorer.dispose();
+      starLayer?.dispose();
+      observer.disconnect();
+      renderer.setAnimationLoop(null);
+      orbit.dispose();
+      disposeMode();
+      bg.geometry.dispose();
+      bg.material.dispose();
+      renderer.dispose();
+      canvas.remove();
+    },
+  };
+}

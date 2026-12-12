@@ -1,0 +1,224 @@
+#handSettings {
+  width: min(716px, 95vw);
+  max-width: 95vw;
+  max-height: 94dvh;
+  background: #091723;
+  color: var(--ink);
+  overscroll-behavior: contain;
+}
+#handSettings .dialog-head,
+#handSettings .hs-actions {
+  position: sticky;
+  z-index: 2;
+  background: #0b1d2a;
+}
+#handSettings .dialog-head {
+  top: 0;
+  padding: 11px 18px;
+}
+#handSettings h2 {
+  margin: 0;
+  font-size: 17px;
+  letter-spacing: 0.05em;
+}
+#handSettings #hsClose {
+  width: 32px;
+  height: 32px;
+  font-size: 23px;
+  color: var(--muted);
+}
+#handSettings .hs-content {
+  display: grid;
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+  gap: 22px;
+  align-items: start;
+  padding: 18px 20px;
+}
+#handSettings .hs-board {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 4 / 3;
+  background:
+    linear-gradient(#3690af16 1px, transparent 1px) center / 26px 26px,
+    linear-gradient(90deg, #3690af16 1px, transparent 1px) center / 26px 26px,
+    radial-gradient(ellipse, #103745, #05121f);
+  border: 1px solid #285164;
+  border-radius: 6px;
+}
+#handSettings canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+}
+#handSettings .hs-boundary {
+  position: absolute;
+  border: 1px dashed #58eff6c7;
+  border-radius: 4px;
+}
+#handSettings .hs-pose {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  padding: 5px 8px;
+  border-radius: 4px;
+  background: #06131ae6;
+  font-size: 12px;
+  color: #cce1ea;
+}
+#handSettings .hs-live .hs-pose {
+  color: var(--accent);
+}
+#handSettings .hs-dot,
+#handSettings .hs-target {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 46px;
+  height: 46px;
+  border: 1px solid var(--accent);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #07161c73;
+}
+#handSettings .hs-target::after {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+  background: conic-gradient(#fff var(--completed, 0deg), transparent 0);
+  mask: radial-gradient(farthest-side, transparent 83%, #000 85%);
+}
+#handSettings .hs-dot {
+  width: 15px;
+  height: 15px;
+  border: 2px solid #fff;
+  background: #ff8e43;
+}
+#handSettings p {
+  font-size: 12px;
+  color: #9fbac9;
+  line-height: 1.6;
+  margin: 0;
+}
+#handSettings .hs-feedback {
+  margin: 10px 0;
+  min-height: 3.2em;
+  color: #c4dce9;
+}
+#handSettings #hsCamera,
+#handSettings .hs-actions button {
+  padding: 8px 13px;
+  border-radius: 5px;
+  border: 1px solid #30596d;
+  background: #102736;
+  font-size: 13px;
+}
+#handSettings #hsCamera {
+  width: 100%;
+  color: var(--accent);
+}
+#handSettings .hs-note {
+  margin-top: 12px;
+}
+#handSettings .hs-field {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+}
+#handSettings .hs-field:first-child {
+  padding-top: 0;
+}
+#handSettings .hs-field:last-child {
+  padding-bottom: 0;
+  border: 0;
+}
+#handSettings label {
+  font-weight: 600;
+  font-size: 14px;
+}
+#handSettings output {
+  font: 13px var(--mono);
+  color: var(--accent);
+}
+#handSettings .hs-field p,
+#handSettings input {
+  grid-column: 1 / -1;
+}
+#handSettings input {
+  margin: 0;
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+#handSettings .hs-actions {
+  bottom: 0;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  padding: 12px 18px;
+}
+#handSettings .hs-actions #hsReset {
+  margin-right: auto;
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
+  padding-inline: 0;
+}
+#handSettings .hs-actions #hsSave {
+  border-color: var(--accent);
+  color: #032531;
+  font-weight: 700;
+  background: var(--accent);
+}
+#handSettings .hs-actions button:hover,
+#handSettings #hsCamera:hover {
+  border-color: var(--accent);
+  filter: brightness(1.13);
+}
+@media (max-width: 610px) {
+  #handSettings .hs-content {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px;
+    gap: 12px;
+  }
+  #handSettings .hs-preview {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(95px, 1fr);
+    gap: 7px 10px;
+    align-items: center;
+  }
+  #handSettings .hs-board {
+    grid-row: 1 / 3;
+  }
+  #handSettings .hs-note {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+  #handSettings .hs-feedback {
+    margin: 0;
+    min-height: 0;
+  }
+  #handSettings .hs-actions,
+  #handSettings .dialog-head {
+    padding: 8px 12px;
+  }
+  #handSettings .hs-field {
+    padding: 7px 0;
+  }
+  #handSettings .hs-actions button {
+    padding-inline: 8px;
+  }
+  #handSettings .hs-pose {
+    left: 4px;
+    bottom: 4px;
+    padding: 2px 4px;
+    font-size: 11px;
+  }
+}

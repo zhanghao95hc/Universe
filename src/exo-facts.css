@@ -1,0 +1,240 @@
+#exoFacts {
+  --ef-space: clamp(15px, 3vw, 26px);
+  width: min(650px, calc(100vw - 26px));
+  max-width: none;
+  max-height: min(88dvh, 900px);
+  padding: 0;
+  margin: auto;
+  overflow: hidden;
+  border: 1px solid #316575;
+  border-radius: 10px;
+  background: #091722;
+  color: var(--ink, #e7f4fb);
+  box-shadow: 0 20px 90px #010610bf;
+  font-size: 14px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+#exoFacts[open] {
+  display: flex;
+  flex-direction: column;
+}
+#exoFacts::backdrop {
+  background: #010610c4;
+  backdrop-filter: blur(5px);
+}
+.ef-head,
+.ef-discovery,
+.ef-meta,
+.ef-citations li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px 18px;
+}
+.ef-head {
+  flex: none;
+  background: linear-gradient(113deg, #0d2b39, #081824);
+  padding: 17px var(--ef-space) 15px;
+}
+.ef-kind {
+  font-size: 12px;
+  letter-spacing: 0.05em;
+  color: var(--accent, #4ae9fc);
+}
+.ef-head h2 {
+  margin: 3px 0 0;
+  font: 600 clamp(19px, 3vw, 26px) / 1.28 var(--display);
+  letter-spacing: 0.02em;
+}
+#exoFacts .ef-close {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border: 1px solid #305162;
+  border-radius: 6px;
+  background: #0d2330;
+  color: #dcecff;
+  font:
+    300 25px / 1 system-ui,
+    sans-serif;
+}
+.ef-choices {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 10px var(--ef-space);
+  border-bottom: 1px solid var(--edge);
+  background: #07141e;
+}
+.ef-choices button {
+  min-width: 38px;
+  height: 35px;
+  padding: 0 11px;
+  border: 1px solid #284553;
+  border-radius: 5px;
+  color: #c7dfea;
+  font-size: 14px;
+}
+#exoFacts button:hover,
+.ef-choices button[aria-pressed='true'] {
+  color: #8ff6ff;
+  border-color: #42d7eb;
+  background: #0c3642;
+}
+.ef-body {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 var(--ef-space) 20px;
+  scrollbar-color: #315666 transparent;
+  scrollbar-width: thin;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.55;
+}
+.ef-body:focus-visible {
+  outline: 1px solid #45808d;
+  outline-offset: -2px;
+}
+#exoFacts .ef-body h3 {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  margin: 20px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: #ddf8ff;
+}
+.ef-body h3::before {
+  content: '';
+  width: 3px;
+  height: 14px;
+  background: var(--accent);
+  flex: none;
+}
+.ef-discovery,
+.ef-meta {
+  flex-wrap: wrap;
+  margin: 17px 0 0;
+  font-size: 13px;
+  color: #b1c5d1;
+}
+.ef-body a {
+  text-decoration: none;
+  color: #7de3f3;
+}
+.ef-body a:hover {
+  text-decoration: underline;
+}
+.ef-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 24px;
+  margin: 0;
+}
+.ef-field {
+  padding: 10px 0;
+  border-bottom: 1px solid #1a3443;
+}
+.ef-field dt {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  margin-bottom: 3px;
+  color: #92b4c6;
+  font-size: 12px;
+}
+.ef-field dd {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  font: 500 16px / 1.5 var(--mono);
+}
+.ef-field small,
+.ef-null {
+  color: #a3c0cf;
+  font:
+    400 12px / 1.5 'Microsoft YaHei UI',
+    system-ui,
+    sans-serif;
+}
+.ef-flag {
+  color: #ffd39c;
+  font-size: 11px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: #8457264d;
+}
+#exoFacts .ef-note {
+  margin: 9px 0 0;
+  color: #a5bfcc;
+  font-size: 12px;
+  line-height: 1.7;
+}
+.ef-citations {
+  list-style: none;
+  padding: 0;
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+.ef-citations li {
+  padding: 9px 0;
+  border-bottom: 1px solid #1a3443;
+}
+.ef-citations a {
+  flex: 1;
+}
+.ef-citations span {
+  max-width: 57%;
+  text-align: right;
+  color: #a5bfcc;
+  font-size: 12px;
+}
+@media (max-width: 510px) {
+  #exoFacts {
+    max-height: calc(100dvh - 24px);
+    width: calc(100vw - 20px);
+  }
+  .ef-head {
+    padding-block: 13px;
+  }
+  .ef-choices button {
+    min-width: 40px;
+    height: 39px;
+  }
+  .ef-grid {
+    column-gap: 12px;
+  }
+  .ef-field dd {
+    font-size: 15px;
+  }
+  .ef-citations li {
+    align-items: start;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .ef-citations span {
+    max-width: 100%;
+    text-align: left;
+  }
+}
+@media (max-height: 470px) {
+  #exoFacts {
+    max-height: calc(100dvh - 12px);
+  }
+  .ef-head,
+  .ef-choices {
+    padding-block: 6px;
+  }
+  .ef-choices {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .ef-choices button {
+    flex: none;
+  }
+}

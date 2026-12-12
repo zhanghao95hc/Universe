@@ -1,0 +1,227 @@
+const KEY = 'nexus.hand.v1';
+const controls = [
+  ['reach', '指针活动范围', 45, 100, 5, 100, '调小后，手移动较短距离就能触达屏幕边缘。'],
+  ['sensitivity', '镜头灵敏度', 40, 200, 5, 100, '调高后，旋转、平移和缩放的幅度更大。'],
+  ['pinch', '捏合判定阈值', 15, 50, 1, 30, '按掌长计算。捏合难识别时调高，容易误触时调低。'],
+  ['seconds', '食指停留时间', 0.8, 3, 0.1, 1.5, '调短可更快选中，调长可减少误选。'],
+];
+
+export function normalizeHandSettings(value) {
+  const result = {};
+  for (const [id, , min, max, step, initial] of controls) {
+    const raw = value?.[id];
+    const rounded = Number.isFinite(raw) ? Math.round(raw / step) * step : initial;
+    result[id] = +Math.max(min, Math.min(max, rounded)).toFixed(1);
+  }
+  return result;
+}
+
+function load() {
+  try {
+    return normalizeHandSettings(JSON.parse(localStorage.getItem(KEY)));
+  } catch {
+    return normalizeHandSettings();
+  }
+}
+
+let saved = load(),
+  preview;
+export const handSettings = () => (preview?.dialog.open ? preview.draft : saved);
+export const dwellMs = () => Math.round(saved.seconds * 1000);
+const poseNames = {
+  open: '张开手掌',
+  pinch: '捏合',
+  fist: '握拳',
+  point: '食指指向',
+  reset: '双指复位',
+  unknown: '正在识别…',
+};
+
+// Returns true while the dialog owns the hand. The host should suspend its
+// navigation, including any dwell already started, until the dialog closes.
+export function previewGesture(event) {
+  if (!preview?.dialog.open) return false;
+  const p = preview;
+  const { board, dot, target, feedback, pose, video, handCanvas, draw } = p;
+  if (video.readyState >= 2 && video.videoWidth) {
+    const ratio =
+      video.clientWidth && video.clientHeight
+        ? video.clientWidth / video.clientHeight
+        : video.videoWidth / video.videoHeight;
+    const w = Math.min(video.videoWidth, video.videoHeight * ratio);
+    const h = w / ratio;
+    const frame = [
+      (video.videoWidth - w) / 2,
+      (video.videoHeight - h) / 2,
+      w,
+      h,
+      0,
+      0,
+      480,
+      480 / ratio,
+    ];
+    if (draw.canvas.height !== Math.round(480 / ratio)) {
+      draw.canvas.height = Math.round(480 / ratio);
+      board.style.aspectRatio = String(ratio);
+    }
+    draw.setTransform(-1, 0, 0, 1, draw.canvas.width, 0);
+    draw.drawImage(video, ...frame);
+    if (handCanvas.width === video.videoWidth) draw.drawImage(handCanvas, ...frame);
+  }
+  const gesture = event?.type;
+  pose.textContent = poseNames[gesture] || '等待单手进入画面';
+  const pointing = gesture === 'point';
+  dot.hidden = !pointing;
+  let message = '伸出食指，尝试对准中央圆环。';
+  if (pointing) {
+    dot.style.left = event.x * 100 + '%';
+    dot.style.top = event.y * 100 + '%';
+    const offset = Math.hypot((event.x - 0.5) * board.clientWidth, (event.y - 0.5) * board.clientHeight);
+    const centered = offset < 23;
+    if (!centered || event.now - p.last > 250) p.start = null;
+    if (centered) p.start ??= event.now;
+    p.last = event.now;
+    const progress = centered ? Math.min(1, (event.now - p.start) / (p.draft.seconds * 1000)) : 0;
+    target.style.setProperty('--completed', progress * 360 + 'deg');
+    message =
+      progress === 1
+        ? '已选中圆环，停留测试成功。'
+        : centered
+          ? '保持指向 · ' + Math.round(progress * 100) + '%'
+          : '将橙色指针移入中央圆环。';
+  } else {
+    p.start = null;
+    target.style.setProperty('--completed', '0deg');
+    if ((gesture === 'pinch' || gesture === 'unknown') && Number.isFinite(event.gap)) {
+      message = '画面中两指尖间距约为掌长的 ' + Math.round(event.gap * 100) + '%。';
+    } else if (gesture === 'open' || gesture === 'fist') {
+      message = '镜头响应幅度 ' + Math.round(Math.hypot(event.dx, event.dy) * 1000) / 10 + '% / 帧';
+    }
+  }
+  feedback.textContent = message;
+  return true;
+}
+
+export function showHandSettings() {
+  if (preview?.dialog.open) return;
+  const dialog = document.createElement('dialog');
+  dialog.id = 'handSettings';
+  dialog.setAttribute('aria-labelledby', 'handSettingsTitle');
+  dialog.innerHTML = `
+    <div class="dialog-head">
+      <h2 id="handSettingsTitle">单手校准</h2>
+      <button id="hsClose" aria-label="关闭校准" title="关闭">×</button>
+    </div>
+    <div class="hs-content">
+      <div class="hs-preview">
+        <div class="hs-board">
+          <canvas width="480" height="360"></canvas>
+          <div class="hs-boundary"></div>
+          <i class="hs-target"></i><i class="hs-dot" hidden></i>
+          <span class="hs-pose">摄像头未开启</span>
+        </div>
+        <p class="hs-feedback"></p>
+        <button id="hsCamera"></button>
+        <p class="hs-note">校准时暂停场景操作。本机只保存参数。</p>
+      </div>
+      <div class="hs-fields">
+        ${controls
+          .map(
+            ([id, label, min, max, step, , tip]) => `
+          <div class="hs-field">
+            <label for="hs-${id}">${label}</label>
+            <output for="hs-${id}"></output>
+            <input type="range" id="hs-${id}" name="${id}" min="${min}" max="${max}" step="${step}" aria-describedby="hs-${id}-tip">
+            <p id="hs-${id}-tip">${tip}</p>
+          </div>
+        `,
+          )
+          .join('')}
+      </div>
+    </div>
+    <div class="hs-actions">
+      <button id="hsReset">恢复默认</button>
+      <button id="hsCancel">取消</button>
+      <button id="hsSave">保存设置</button>
+    </div>`;
+  document.body.append(dialog);
+  const el = (selector) => dialog.querySelector(selector);
+  const cameraButton = document.getElementById('cameraButton');
+  const p = (preview = {
+    dialog,
+    draft: { ...saved },
+    board: el('.hs-board'),
+    target: el('.hs-target'),
+    pose: el('.hs-pose'),
+    dot: el('.hs-dot'),
+    feedback: el('.hs-feedback'),
+    draw: el('canvas').getContext('2d'),
+    video: document.getElementById('video'),
+    handCanvas: document.getElementById('handCanvas'),
+  });
+  function syncFields() {
+    for (const [id] of controls) {
+      el('#hs-' + id).value = p.draft[id];
+      el('output[for="hs-' + id + '"]').value =
+        id === 'seconds' ? p.draft[id].toFixed(1) + ' 秒' : p.draft[id] + '%';
+    }
+    el('.hs-boundary').style.inset = (100 - p.draft.reach) / 2 + '%';
+    p.start = null;
+  }
+  function syncCamera() {
+    const state = cameraButton.dataset.state || 'idle';
+    const running = state === 'running';
+    el('#hsCamera').textContent = {
+      idle: '开启摄像头',
+      error: '重新连接',
+      running: '关闭摄像头',
+      loading: '取消连接',
+    }[state];
+    p.board.classList.toggle('hs-live', running);
+    if (running) {
+      p.pose.textContent = '等待单手进入画面';
+      p.feedback.textContent = '伸出食指，尝试对准中央圆环。';
+    } else {
+      p.draw.clearRect(0, 0, p.draw.canvas.width, p.draw.canvas.height);
+      p.dot.hidden = true;
+      p.pose.textContent = { idle: '摄像头未开启', error: '摄像头不可用', loading: '正在连接' }[state];
+      p.feedback.textContent =
+        state === 'idle'
+          ? '开启摄像头可实时试用，也可直接调整参数。'
+          : document.getElementById('cameraMessage').textContent;
+    }
+  }
+  const observer = new MutationObserver(syncCamera);
+  observer.observe(cameraButton, { attributes: true, attributeFilter: ['data-state'] });
+  el('#hsCamera').onclick = () => cameraButton.click();
+  for (const input of dialog.querySelectorAll('input')) {
+    input.oninput = () => {
+      p.draft[input.name] = input.valueAsNumber;
+      syncFields();
+    };
+  }
+  el('#hsReset').onclick = () => {
+    p.draft = normalizeHandSettings();
+    syncFields();
+  };
+  el('#hsClose').onclick = el('#hsCancel').onclick = () => dialog.close();
+  el('#hsSave').onclick = () => {
+    saved = normalizeHandSettings(p.draft);
+    let persisted = true;
+    try {
+      localStorage.setItem(KEY, JSON.stringify(saved));
+    } catch {
+      persisted = false;
+    }
+    dialog.close();
+    window.dispatchEvent(new CustomEvent('handsettings', { detail: { persisted } }));
+  };
+  dialog.onclose = () => {
+    observer.disconnect();
+    if (preview === p) preview = null;
+    dialog.remove();
+  };
+  syncFields();
+  syncCamera();
+  dialog.showModal();
+}

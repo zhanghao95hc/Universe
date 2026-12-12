@@ -1,0 +1,23 @@
+HYG Database v4.1 — David Nash / Astronomy Nexus
+https://github.com/astronexus/HYG-Database/blob/main/hyg/README.md
+https://raw.githubusercontent.com/astronexus/HYG-Database/main/hyg/CURRENT/hygdata_v41.csv
+
+The original HYG 4.1 database and the derived data files in this project
+(hyg-v41.bin, src/hyg-stars.json, src/named-stars.json) are licensed under
+Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0).
+https://creativecommons.org/licenses/by-sa/4.0/
+
+Changes by NEXUS LAB: retained 109,400 records with 0 < dist <= 1000 pc,
+omitting the Sun and unreliable-distance sentinel values. Source rows are
+in the original order. src/hyg-stars.json holds the legacy coordinates
+rounded to 0.001 pc. src/named-stars.json contains a named subset sorted
+by distance. The packed binary uses 14 bytes per record, little endian:
+3 float32 J2000 heliocentric equatorial coordinates (pc), one unsigned byte
+for B−V (100 * ci + 40, clamped to 0–254, 255 means unavailable), one unsigned
+byte for absolute visual magnitude (8 * absmag + 80, clamped to 0–255).
+In the viewer, positions are rotated into Galactic axes and scaled. Colours
+and brightness are illustrative. The survey is not complete within 1000 pc.
+
+Build with Python 3: python scripts/pack-stars.py path/to/hygdata_v41.csv
+CSV SHA-256: d9f69fd86bbf90a4e4d52b4c5c53eacfa6dfc0bfdef85bfd94f095e0bebe4ebd
+Binary SHA-256: f06a57c64f2d444c2413a983887a254ec07563ebb0d0e4d603d2f991054acde5

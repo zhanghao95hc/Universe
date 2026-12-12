@@ -1,0 +1,42 @@
+NASA Exoplanet Archive · Planetary Systems Composite Parameters (PSCompPars)
+数据集 DOI https://doi.org/10.26133/NEA13
+数据库论文 Christiansen et al. (2025) https://doi.org/10.3847/PSJ/ade3c2
+字段说明 https://exoplanetarchive.ipac.caltech.edu/docs/API_PS_columns.html
+计算方法 https://exoplanetarchive.ipac.caltech.edu/docs/pscp_calc.html
+致谢要求 https://exoplanetarchive.ipac.caltech.edu/docs/acknowledge.html
+
+感谢由加州理工学院依据 NASA 系外行星探索计划合同运营的 NASA 系外行星档案库提供数据。
+The NASA Exoplanet Archive, operated by Caltech for NASA's Exoplanet Exploration
+Program, provided the data used in this viewer. Cite individual discoveries
+and parameter references from the associated records in published work.
+
+本地数据快照
+
+exoplanets.json.gz 来自上述数据库的 PSCompPars 复合参数表。
+不按距离、发现方式、参数完整度或半径筛选。每颗已确认的系外行星占一条记录。
+不同目录表、不同归档日期的总数可能有差异，快照日期和实际总数存于文件内。
+按 hostname 分组，双星或多星系统中的不同宿主可能被分别列出。
+这些记录不表示全部银河系的恒星或行星。
+
+清洗和单位
+
+以 pl_name 关联两次查询，核对两表与独立 COUNT(*) 的记录总数和名称集合。
+按原表的 hostname、pl_name 排序，同一宿主每个字段取首个非空值。
+如原始行的宿主参数或参考不同，该行的 stellar 对象保留全部原始宿主字段。
+天球位置为赤经、赤纬（度），距离为秒差距。距离未知时不推算三维位置。
+恒星质量及半径分别以太阳为单位，温度为 K，年龄为十亿年，snum 为系统恒星数。
+行星周期为天，半长轴为 AU，倾角为度，半径、质量及入射辐照分别以地球为单位。
+temp 为平衡温度（K），不代表表面实测温度。没有参数值的字段保留为 null。
+
+PSCompPars 允许混用不同研究的参数，不能据此视为一组自洽的轨道解。
+数据未包含误差分布。limits 中 1 表示上限，-1 表示下限。质量来源单独保留。
+Mass 表示归档质量；Msini 是投影质量，通常给出最小质量；
+Msin(i)/sin(i) 表示根据倾角换算；M-R relationship 表示根据质量与半径关系估计。
+除质量外，半径、平衡温度和辐照度等也可能是归档方估算值。
+每条记录的 refs 通过文件内 references 字典记录原始出处，discovery 表示发现文献。
+解码时将索引展开为 {title, url} 并将档案标为 Calculated Value 的字段列入 calculated。
+其他字段也可能包含原始论文根据观测所做的模型推断。
+
+可用 Python 3.9+ 与 curl 在项目根目录运行 python scripts/pack-exoplanets.py 更新快照。
+数据获取接口 https://exoplanetarchive.ipac.caltech.edu/TAP/sync
+脚本列出完整查询字段，并仅在主数据、引用和条数核验一致后替换文件。

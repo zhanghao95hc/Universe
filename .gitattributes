@@ -1,0 +1,12 @@
+# Keep editable project files consistent across Windows, macOS and Linux.
+* text=auto eol=lf
+
+# Keep the distributed MediaPipe runtime and binary assets byte-for-byte.
+public/vision/*.js -text
+*.task binary
+*.wasm binary
+*.bin binary
+*.gz binary
+*.jpg binary
+*.png binary
+*.webp binary
