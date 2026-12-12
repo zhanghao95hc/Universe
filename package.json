@@ -1,6 +1,6 @@
 {
   "name": "nexus-hand-lab",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5194",

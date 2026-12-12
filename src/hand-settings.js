@@ -2,7 +2,15 @@ const KEY = 'nexus.hand.v1';
 const controls = [
   ['reach', '指针活动范围', 45, 100, 5, 100, '调小后，手移动较短距离就能触达屏幕边缘。'],
   ['sensitivity', '镜头灵敏度', 40, 200, 5, 100, '调高后，旋转、平移和缩放的幅度更大。'],
-  ['pinch', '捏合判定阈值', 15, 50, 1, 30, '按掌长计算。捏合难识别时调高，容易误触时调低。'],
+  [
+    'zoomTravel',
+    '缩放启动距离',
+    1,
+    5,
+    0.5,
+    2,
+    '伸直食指和小指后，手掌上下移动超过画面高度的这一比例才开始缩放。容易误触时调高。',
+  ],
   ['seconds', '食指停留时间', 0.8, 3, 0.1, 1.5, '调短可更快选中，调长可减少误选。'],
 ];
 
@@ -30,10 +38,10 @@ export const handSettings = () => (preview?.dialog.open ? preview.draft : saved)
 export const dwellMs = () => Math.round(saved.seconds * 1000);
 const poseNames = {
   open: '张开手掌',
-  pinch: '捏合',
+  zoom: '食指和小指 · 缩放',
   fist: '握拳',
   point: '食指指向',
-  reset: '双指复位',
+  reset: '剪刀手 · 复位',
   unknown: '正在识别…',
 };
 
@@ -92,8 +100,15 @@ export function previewGesture(event) {
   } else {
     p.start = null;
     target.style.setProperty('--completed', '0deg');
-    if ((gesture === 'pinch' || gesture === 'unknown') && Number.isFinite(event.gap)) {
-      message = '画面中两指尖间距约为掌长的 ' + Math.round(event.gap * 100) + '%。';
+    if (gesture === 'zoom') {
+      message =
+        Math.abs(event.dy) < 1e-6
+          ? '手势已识别。保持食指和小指伸直，整只手上移放大，下移缩小。'
+          : event.dy < 0
+            ? '上移 · 放大'
+            : '下移 · 缩小';
+    } else if (gesture === 'unknown') {
+      message = '试试伸直食指和小指，收起中指和无名指。拇指自然放松。';
     } else if (gesture === 'open' || gesture === 'fist') {
       message = '镜头响应幅度 ' + Math.round(Math.hypot(event.dx, event.dy) * 1000) / 10 + '% / 帧';
     }

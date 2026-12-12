@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeHandSettings, dwellMs, previewGesture } from '../src/hand-settings.js';
-import { classifyHand, createGestureFilter, previewPoint } from '../src/gestures.js';
+import { createGestureFilter, previewPoint } from '../src/gestures.js';
 
 function landmarks(extended, gap, depth) {
   const h = Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.8, z: 0 }));
@@ -19,13 +19,13 @@ function landmarks(extended, gap, depth) {
 test('invalid storage fields fall back independently, values stay on the slider scale', () => {
   assert.deepEqual(normalizeHandSettings({ reach: 41, pinch: NaN, sensitivity: 138.6, seconds: 99 }), {
     reach: 45,
-    pinch: 30,
+    zoomTravel: 2,
     sensitivity: 140,
     seconds: 3,
   });
   assert.deepEqual(normalizeHandSettings(null), {
     reach: 100,
-    pinch: 30,
+    zoomTravel: 2,
     sensitivity: 100,
     seconds: 1.5,
   });
@@ -39,24 +39,37 @@ test('pointer uses a smaller centered input area without moving its neutral poin
   assert.deepEqual(previewPoint({ x: 0.45, y: 0.95 }, 1, 1, 50), { x: 0.6, y: 1 });
 });
 
-test('pinch threshold controls both capture and release while preserving hysteresis', () => {
-  const h = landmarks([true, false, false, false], 0.08, 0);
-  assert.equal(classifyHand(h, undefined, 0.25), 'point');
-  assert.equal(classifyHand(h, 'pinch', 0.25), 'pinch');
-  assert.equal(classifyHand(h, undefined, 0.4), 'pinch');
+test('legacy settings keep the pointer, sensitivity and dwell, ignoring the old pinch threshold', () => {
+  assert.deepEqual(normalizeHandSettings({ reach: 85, seconds: 2.3, sensitivity: 125, pinch: 50 }), {
+    reach: 85,
+    seconds: 2.3,
+    sensitivity: 125,
+    zoomTravel: 2,
+  });
+  assert.equal(normalizeHandSettings({ zoomTravel: 3.4 }).zoomTravel, 3.5);
+  assert.equal(normalizeHandSettings({ zoomTravel: 15 }).zoomTravel, 5);
 });
 
-test('an OK pose with unreliable depth uses projected gap, not a fist or a palm', () => {
-  function track(mask, pinch = 30) {
-    const h = landmarks(mask, 0.045, 0.18);
+test('zoom travel sets the initial deadband independently of motion sensitivity', () => {
+  function track(zoomTravel, sensitivity = 100) {
+    const h = landmarks([true, false, false, true], 0.045, 0.18);
     const filter = createGestureFilter();
-    filter.update(h, h, 0, 1, 1, { pinch });
-    return filter.update(h, h, 130, 1, 1, { pinch }).type;
+    filter.update(h, h, 0);
+    filter.update(h, h, 170);
+    const dy = (ms) =>
+      filter.update(
+        h.map((p) => ({ ...p, y: p.y - 0.035 })),
+        h,
+        ms,
+        1,
+        1,
+        { zoomTravel, sensitivity },
+      ).dy;
+    return dy(220) + dy(290) + dy(370) + dy(500);
   }
-  assert.equal(track([false, true, true, true]), 'pinch');
-  assert.equal(track([false, true, true, true], 15), 'unknown');
-  assert.equal(track([false, false, false, false]), 'fist');
-  assert.equal(track([true, true, true, true]), 'open');
+  assert.equal(track(4, 200), 0);
+  assert.ok(track(2) < -0.014 && track(2) > -0.016);
+  assert.equal(track(2, 200), 2 * track(2));
 });
 
 test('sensitivity changes camera movement without shifting the pointer or gesture', () => {

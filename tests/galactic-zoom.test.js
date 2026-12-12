@@ -97,7 +97,7 @@ test('从任意方向指向银盘，得到的三维点回投到指尖，侧视�
     }
   }
 });
-test('指向切到捏合时容忍短暂丢手，锁定后保持三维选区，旧指向可过期和取消', () => {
+test('指向切到缩放手势时容忍短暂丢手，锁定后保持三维选区，旧指向可过期和取消', () => {
   const selection = createRegionFocus();
   const a = new Vector3(-3, 0, 2);
   selection.aim(a, null, 100);
@@ -162,7 +162,7 @@ test('临近最大倍率时更换目标，仍可在上限居中', () => {
   close(target.distanceTo(point), 0);
   close(eye.distanceTo(target) * MAX_ZOOM, standard);
 });
-test('低帧率下输入连续捏合、快速反向和缩放边界都可平滑收敛', () => {
+test('低帧率下输入连续缩放手势、快速反向和缩放边界都可平滑收敛', () => {
   for (const hz of [15, 30, 60, 144]) {
     const motion = createZoomMotion();
     motion.by(Math.exp(-0.35 * 7.5));

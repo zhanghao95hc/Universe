@@ -39,8 +39,8 @@ export function mapPoint(camera, target, x, y) {
   return camera.position.clone().addScaledVector(ray, MathUtils.lerp(distance, depth, weight));
 }
 
-// A brief gap in tracking is normal while the index finger bends. Only
-// pointing updates the candidate. Pinching freezes it in world space.
+// Keep the last pointed region while the little finger extends.
+// Once the zoom gesture is stable, lock the target in world space.
 export function createRegionFocus() {
   let pending = null,
     anchor = null;

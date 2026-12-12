@@ -1,7 +1,9 @@
-// Prefer 3-D landmarks in metres. Depth can be unreliable when one finger
-// occludes another, so the OK gesture has an additional image-space check.
+// Use the four fingers' joint angles. Thumb placement is intentionally free.
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, (a.z ?? 0) - (b.z ?? 0));
 const clamp = (x) => Math.max(0, Math.min(1, x));
+const valid = (h) =>
+  h?.length === 21 &&
+  h.every((p) => p && Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z ?? 0));
 
 function fingerState(h, base) {
   const mcp = h[base],
@@ -19,24 +21,16 @@ function fingerState(h, base) {
   return 'uncertain';
 }
 
-export function classifyHand(h, previous, threshold = 0.3, projectedGap = Infinity) {
-  if (
-    h?.length !== 21 ||
-    !h.every((p) => p && Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z ?? 0))
-  )
-    return 'unknown';
+export function classifyHand(h) {
+  if (!valid(h)) return 'unknown';
   const palm = distance(h[0], h[9]);
   if (palm < 1e-5) return 'unknown';
   const states = [5, 9, 13, 17].map((base) => fingerState(h, base));
   const [index, middle, ring, pinky] = states;
-  const closed = states.every((state) => state === 'curled');
-  const limit = threshold + (previous === 'pinch' ? 0.11 : 0);
-  const okPose = index !== 'straight' && [middle, ring, pinky].every((s) => s === 'straight');
-  const touching = distance(h[4], h[8]) < palm * limit || (okPose && projectedGap < limit);
-  // A fist can put the thumb against the folded index finger. A compact
-  // pinch is meaningful only if the tips are held out beyond the palm.
-  if (touching && (!closed || distance(h[8], h[0]) > 1.18 * palm)) return 'pinch';
-  if (closed) return 'fist';
+  if (states.every((state) => state === 'curled')) return 'fist';
+  if (index === 'straight' && middle === 'curled' && ring === 'curled' && pinky === 'straight') {
+    return 'zoom';
+  }
   if (index === 'straight' && ring === 'curled' && pinky === 'curled') {
     if (middle === 'curled') return 'point';
     if (middle === 'straight') return 'reset';
@@ -56,24 +50,22 @@ export function previewPoint(p, sourceAspect, previewAspect, reach = 100) {
 }
 
 export function createGestureFilter() {
-  let candidate, since, lastTime, pointer, palm, anchor;
+  let candidate, since, lastTime, pointer, palm, anchor, zoomReady, zoomMoving;
   const reset = () => {
     candidate = pointer = palm = anchor = undefined;
+    zoomReady = zoomMoving = false;
     lastTime = -Infinity;
   };
   reset();
   function update(hand, world, now, sourceAspect = 1, previewAspect = sourceAspect, settings = {}) {
-    if (!hand?.length) {
+    if (!valid(hand)) {
       reset();
       return null;
     }
     const dt = now - lastTime;
     if (dt > 240 || dt <= 0) reset();
-    const metric = world?.length ? world : hand.map((p) => ({ ...p, y: p.y / sourceAspect }));
-    const projected = (a, b) =>
-      Math.hypot((hand[a].x - hand[b].x) * sourceAspect, hand[a].y - hand[b].y);
-    const gap = projected(4, 8) / projected(0, 9);
-    const type = classifyHand(metric, candidate, (settings.pinch ?? 30) / 100, gap);
+    const metric = valid(world) ? world : hand.map((p) => ({ ...p, y: p.y / sourceAspect }));
+    const type = classifyHand(metric);
     const center = { x: 0, y: 0 };
     for (const i of [0, 5, 9, 13, 17]) {
       center.x += (1 - hand[i].x) / 5;
@@ -82,6 +74,7 @@ export function createGestureFilter() {
     const tip = previewPoint(hand[8], sourceAspect, previewAspect, settings.reach);
     if (candidate !== type || distance(center, palm) > 0.24) {
       candidate = type;
+      zoomReady = zoomMoving = false;
       since = now;
       pointer = tip;
       palm = center;
@@ -93,13 +86,34 @@ export function createGestureFilter() {
       pointer[axis] += smooth * (tip[axis] - pointer[axis]);
       palm[axis] += smooth * (center[axis] - palm[axis]);
     }
-    const stable = type !== 'unknown' && now - since >= 100;
-    const event = { type: stable ? type : 'unknown', ...pointer, dx: 0, dy: 0, now, gap };
+    const stable = type !== 'unknown' && now - since >= (type === 'zoom' ? 160 : 100);
+    const event = { type: stable ? type : 'unknown', ...pointer, dx: 0, dy: 0, now };
+    const sensitivity = (settings.sensitivity ?? 100) / 100;
+    if (type === 'zoom') {
+      // Start at the current palm rather than replaying motion made while
+      // extending the little finger. Only vertical travel arms the zoom.
+      if (!zoomReady) {
+        zoomReady = stable;
+        anchor = { ...center };
+        palm = { ...center };
+        return event;
+      }
+      const dy = palm.y - anchor.y;
+      const deadband = zoomMoving ? 0.005 : (settings.zoomTravel ?? 2) / 100;
+      if (Math.abs(dy) > deadband) {
+        // Consume just the excess so the first accepted movement never jumps.
+        const step = dy - Math.sign(dy) * deadband;
+        event.dy = step * sensitivity;
+        if (!zoomMoving) anchor.y = palm.y - Math.sign(dy) * 0.005;
+        else anchor.y += step;
+        zoomMoving = true;
+      }
+      return event;
+    }
     // Accumulate slow intentional movement across several subthreshold
     // frames, without letting a small tremor slowly rotate the scene.
     if (!stable) anchor = { ...palm };
     else if (distance(anchor, palm) >= 0.0035) {
-      const sensitivity = (settings.sensitivity ?? 100) / 100;
       event.dx = (palm.x - anchor.x) * sensitivity;
       event.dy = (palm.y - anchor.y) * sensitivity;
       anchor = { ...palm };

@@ -350,7 +350,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
         },
       });
       scene.add(galaxy.group);
-      // Include the initially hidden detail shaders before the first pinch.
+      // Include the initially hidden detail shaders before the first zoom.
       renderer.compile(galaxy.group, eye, scene);
     }
     if (galaxy) galaxy.group.visible = isMap();
@@ -930,9 +930,9 @@ export function createStudio({ onView, report, notify, cancelAim }) {
   function transform(type, dx, dy) {
     if (mode === 'sky') return sky.transform(type, dx, dy);
     if (flight || passage) return;
-    if (mode === 'overview' && type === 'pinch') lockRegion();
+    if (mode === 'overview' && type === 'zoom') lockRegion();
     if (!dx && !dy) return;
-    if (type === 'pinch') return zoom(Math.exp(dy * (mode === 'overview' ? 7.5 : 3.2)));
+    if (type === 'zoom') return zoom(Math.exp(dy * (mode === 'overview' ? 7.5 : 3.2)));
     if (mode === 'overview') clearRegion();
     if (type === 'open') {
       const spherical = new T.Spherical().setFromVector3(offset.copy(eye.position).sub(orbit.target));

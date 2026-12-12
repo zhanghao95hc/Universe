@@ -377,7 +377,7 @@ function createSky(data, { canvas, renderer, texture, cancelAim, invalidate, act
   }
   function transform(type, dx, dy) {
     if (isOpen() || !pose || flight || (!dx && !dy)) return;
-    if (type === 'pinch') return zoom(Math.exp(dy * 3.2));
+    if (type === 'zoom') return zoom(Math.exp(dy * 3.2));
     const size = 2 * Math.tan(angle(pose.fov) / 2);
     if (type === 'fist' && depth) {
       const pan = new T.Vector3(-dx * camera.aspect, dy, 0)

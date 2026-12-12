@@ -60,7 +60,7 @@ function cameraError(error) {
   }
 }
 
-function drawLandmarks(ctx, video, hand) {
+function drawLandmarks(ctx, video, hand, gesture) {
   const { videoWidth: w, videoHeight: h } = video;
   const { canvas } = ctx;
   if (canvas.width !== w || canvas.height !== h) {
@@ -91,18 +91,22 @@ function drawLandmarks(ctx, video, hand) {
   ctx.stroke();
   ctx.strokeStyle = '#033347';
   ctx.lineWidth = 1.7 * unit;
+  const highlighted = gesture === 'zoom' ? [8, 20] : [8];
   for (const [i, p] of hand.entries()) {
-    ctx.fillStyle = i === 8 ? '#ffc364' : '#d4ffff';
+    const active = highlighted.includes(i);
+    ctx.fillStyle = active ? '#ffc364' : '#d4ffff';
     ctx.beginPath();
-    ctx.arc(p.x * w, p.y * h, (i === 8 ? 8 : 4.5) * unit, 0, 2 * Math.PI);
+    ctx.arc(p.x * w, p.y * h, (active ? 8 : 4.5) * unit, 0, 2 * Math.PI);
     ctx.fill();
     ctx.stroke();
   }
-  ctx.beginPath();
-  ctx.arc(hand[8].x * w, hand[8].y * h, 15 * unit, 0, 2 * Math.PI);
   ctx.strokeStyle = '#ffd887';
   ctx.lineWidth = 2.5 * unit;
-  ctx.stroke();
+  for (const i of highlighted) {
+    ctx.beginPath();
+    ctx.arc(hand[i].x * w, hand[i].y * h, 15 * unit, 0, 2 * Math.PI);
+    ctx.stroke();
+  }
   ctx.restore();
 }
 
@@ -154,11 +158,19 @@ export function createHandCamera({ video, canvas, onState, onGesture }, createDe
           return;
         }
         const hand = result.landmarks[0];
-        drawLandmarks(ctx, video, hand);
         const aspect = video.videoWidth / video.videoHeight;
         const preview =
           video.clientWidth && video.clientHeight ? video.clientWidth / video.clientHeight : aspect;
-        onGesture(filter.update(hand, result.worldLandmarks?.[0], now, aspect, preview, handSettings()));
+        const event = filter.update(
+          hand,
+          result.worldLandmarks?.[0],
+          now,
+          aspect,
+          preview,
+          handSettings(),
+        );
+        drawLandmarks(ctx, video, event ? hand : null, event?.type);
+        onGesture(event);
       } else if (now - lastSeen > 8000) {
         finish('error', '摄像头画面已中断，请重新开启');
         return;

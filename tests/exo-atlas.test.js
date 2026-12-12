@@ -95,7 +95,7 @@ test('逐一对准整份星表的真实三维坐标，最大倍率下都能命�
   layer.dispose();
 });
 
-test('捏合锁定的偏轴宿主随放大逐渐点亮，离开选区或切回星表时释放优先级', () => {
+test('缩放手势锁定的偏轴宿主随放大逐渐点亮，离开选区或切回星表时释放优先级', () => {
   const { layer, project } = survey();
   const order = layer.ranked.map((m) => m.id);
   const direction = new Vector3(1, 0, 0);

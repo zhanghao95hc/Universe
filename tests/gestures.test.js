@@ -22,7 +22,7 @@ test('recognizes five single-hand gestures after rotation, scaling and reflectio
   const examples = [
     [pose([1, 1, 1, 1]), 'open'],
     [pose([1, 0, 0, 0]), 'point'],
-    [pose([0, 1, 1, 1], 0.01), 'pinch'],
+    [pose([1, 0, 0, 1]), 'zoom'],
     [pose([0, 0, 0, 0], 0.01), 'fist'],
     [pose([1, 1, 0, 0]), 'reset'],
     [pose([0, 1, 0, 0]), 'unknown'],
@@ -35,11 +35,74 @@ test('recognizes five single-hand gestures after rotation, scaling and reflectio
   assert.equal(classifyHand(Array(21).fill({ x: 0, y: 0 })), 'unknown');
 });
 
-test('a compact pinch wins over pointing, with distinct capture and release thresholds', () => {
-  const h = pose([1, 0, 0, 0], 0.08);
-  assert.equal(classifyHand(h), 'point');
-  assert.equal(classifyHand(h, 'pinch'), 'pinch');
-  assert.equal(classifyHand(pose([1, 0, 0, 0], 0.02)), 'pinch');
+test('only index and little finger extended can zoom, even when thumb and index touch', () => {
+  for (const gap of [null, 0, 0.025, 0.1, 0.2]) {
+    for (let mask = 0; mask < 16; mask++) {
+      const h = pose(
+        [1, 2, 4, 8].map((bit) => mask & bit),
+        gap,
+      );
+      assert.equal(classifyHand(h) === 'zoom', mask === 9);
+    }
+  }
+  assert.equal(classifyHand(pose([1, 0, 0, 0], 0.01)), 'point');
+  assert.equal(classifyHand(pose([0, 1, 1, 1], 0.01)), 'unknown');
+  const occluded = pose([1, 0, 0, 1]);
+  occluded[20] = occluded[18];
+  assert.equal(classifyHand(occluded), 'unknown');
+});
+
+test('zoom starts from a stable palm, ignores sideways motion and changes direction without overshoot', () => {
+  const filter = createGestureFilter();
+  const frame = (ms, x, y, mask = [1, 0, 0, 1]) => {
+    const h = pose(mask);
+    return filter.update(
+      h.map((p) => ({ ...p, x: p.x + x, y: p.y + y })),
+      h,
+      ms,
+    );
+  };
+  assert.equal(frame(0, 0, 0, [1, 0, 0, 0]).type, 'unknown');
+  assert.equal(frame(120, 0, 0, [1, 0, 0, 0]).type, 'point');
+  assert.equal(frame(160, 0, 0).type, 'unknown');
+  assert.equal(frame(300, 0, -0.05).type, 'unknown');
+  const ready = frame(330, 0, -0.08);
+  assert.equal(ready.type, 'zoom');
+  assert.equal(ready.dy, 0);
+  for (const event of [frame(390, 0.11, -0.082), frame(460, 0.21, -0.071), frame(530, 0.26, -0.09)]) {
+    assert.equal(event.dy, 0);
+    assert.equal(event.dx, 0);
+  }
+  assert.ok(frame(590, 0.26, -0.15).dy < 0);
+  assert.ok(frame(690, 0.26, -0.04).dy > 0);
+  const release = frame(740, 0.26, -0.01, [1, 0, 0, 0]);
+  assert.equal(release.type, 'unknown');
+  assert.equal(release.dy, 0);
+  assert.equal(frame(850, 0.26, -0.01, [1, 0, 0, 0]).type, 'point');
+});
+
+test('rapid pose changes, lost frames and a returning hand cannot replay zoom movement', () => {
+  const filter = createGestureFilter();
+  const h = pose([1, 0, 0, 1]);
+  const frame = (ms, y) =>
+    filter.update(
+      h.map((p) => ({ ...p, y: p.y + y })),
+      null,
+      ms,
+      4 / 3,
+    );
+  frame(0, 0);
+  assert.equal(frame(130, -0.08).dy, 0);
+  assert.equal(filter.update(pose([1, 1, 0, 0]), null, 150).dy, 0);
+  frame(200, 0);
+  assert.equal(frame(365, 0.01).type, 'zoom');
+  assert.ok(frame(430, -0.15).dy < 0);
+  assert.equal(frame(780, 0.1).type, 'unknown');
+  assert.equal(frame(945, 0.1).dy, 0);
+  assert.equal(filter.update(h.slice(0, 12), null, 970), null);
+  assert.equal(frame(1000, -0.1).type, 'unknown');
+  assert.equal(frame(1170, 0).dy, 0);
+  assert.equal(frame(1210, 0.3).type, 'unknown');
 });
 
 test('pointer follows a mirrored, cropped camera preview', () => {

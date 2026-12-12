@@ -51,7 +51,7 @@ function report(message) {
           : mode === 'sky'
             ? '张掌转动星空 · 指星停留 1.5 秒查看，金环可进入行星系统'
             : mode === 'overview'
-              ? '食指定位，捏合上移放大 · 指向星点停留 1.5 秒进入'
+              ? '食指选区，再伸出小指上移放大 · 指向星点停留 1.5 秒进入'
               : mode === 'solar'
                 ? '点击天体或用食指停留 1.5 秒查看特写'
                 : '选择标记或通过恒星列表定位';
@@ -107,7 +107,7 @@ function onView(view) {
                 : '选区，指星 1.5 秒进入',
     ),
   );
-  text($('pinchHint'), mode === 'overview' ? '上移放大选区，下移缩小' : '上移放大，下移缩小');
+  text($('zoomHint'), mode === 'overview' ? '上移放大选区，下移缩小' : '上移放大，下移缩小');
   const crumbs = isModel ? [['model', $('sceneTitle').textContent]] : [['overview', '银河系']];
   if (near || (solar && returnTo === 'catalog')) crumbs.push(['catalog', '近邻星表']);
   if (sky || (solar && returnTo === 'sky')) crumbs.push(['sky', '星座']);
@@ -220,7 +220,7 @@ function handEvent(event) {
     pointer.style.setProperty('--progress', 360 * progress + 'deg');
     studio.mark(hit, progress);
     if (hit) report(hit.name + (key ? ' · 保持指向 ' + Math.floor(progress * 100) + '%' : ' · 已选中'));
-    else if (aimingRegion) report('已指向星区 · 捏合后上移放大');
+    else if (aimingRegion) report('已指向星区 · 保持食指伸直，再伸出小指上移放大');
     else report();
     if (fire) {
       activated = { key, x, y, control: !!hit?.button || key === 'back' };
@@ -231,11 +231,13 @@ function handEvent(event) {
   } else if (type === 'reset') {
     const { fire, progress } = resetHold.tick('reset', now);
     if (fire) reset();
-    report(!fire && progress < 1 ? '保持双指 · 正在复位' : '视角已复位');
+    report(!fire && progress < 1 ? '保持剪刀手 · 正在复位' : '视角已复位');
   } else {
     studio.transform(type, dx, dy);
     report(
-      { fist: '握拳 · 平移视角', pinch: '捏合 · 上移放大，下移缩小', open: '张开手掌 · 旋转视角' }[type],
+      { fist: '握拳 · 平移视角', zoom: '食指和小指 · 上移放大，下移缩小', open: '张开手掌 · 旋转视角' }[
+        type
+      ],
     );
   }
 }
