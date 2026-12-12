@@ -24,6 +24,9 @@ import {
 import { createExplorer, describeWorld } from './explorer.js';
 import { coverageLayer } from './coverage.js';
 import { createLogbook } from './logbook.js';
+import { createStreaks } from './flight-light.js';
+import { captureScene } from './scene-capture.js';
+import { createPoster } from './poster.js';
 import { deepObjects, createDeepLayer, createDeepModel } from './deep-space.js';
 import { createPlaybackClock, frameKind, mountQualityControl } from './render-settings.js';
 import './render-settings.css';
@@ -80,6 +83,8 @@ export function createStudio({ onView, report, notify, cancelAim }) {
   orbit.screenSpacePanning = true;
   orbit.zoomToCursor = false;
   const bg = backgroundStars();
+  const streaks = createStreaks();
+  scene.add(streaks.points);
   scene.add(bg);
   // A distant illustrative sky, behind both the interactive disk and the
   // stars. A WebGL background keeps it in the exported PNG as well.
@@ -495,7 +500,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
       $('eyebrow').textContent = focus?.planet ? 'EXOPLANET' : focus ? 'HOST STAR' : 'PLANETARY SYSTEM';
       const identifier = view.systemName === system.name ? '' : system.name + ' · ';
       $('subtitle').textContent = focus?.planet
-        ? view.systemName + ' · 行星外观示意'
+        ? view.systemName + ' · ' + (focus.appearance?.label || '行星外观示意')
         : identifier + (focus ? '宿主恒星 · 外观示意' : '轨距与大小经过缩放');
       describeWorld(system, focus);
     } else if (mode === 'overview') {
@@ -1017,6 +1022,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     if (!passage) return;
     const { asset } = passage;
     passage = null;
+    streaks.points.visible = false;
     eye.roll = mode === 'overview' ? discRoll : 0;
     asset.group.position.setScalar(0);
     asset.group.scale.setScalar(1);
@@ -1041,6 +1047,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     setSky(T.MathUtils.lerp(0.36, skyOpacity(p.zoom), opacity));
     eye.updateMatrixWorld();
     const group = p.asset.group;
+    if (!reduce.matches) streaks.update(fraction,projected.copy(p.origin).project(eye),eye.aspect);
     group.visible = size > 0.001;
     const nebula = p.destination?.id?.startsWith('deep:');
     group.scale.setScalar((Math.max(0.001, size) * distance) / fitDistance(nebula ? 2.6 : 6.95, eye.aspect));
@@ -1289,6 +1296,13 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     }
     const twinkle = overview && motion.value < 12 && !reduce.matches;
     elapsed += delta;
+    const surface = solar && !reduce.matches && !$('wireframe').checked;
+    if (surface && !dirty && !moving && now-lastDraw >= 50) {
+      lastDraw = now;
+      solar.animate?.(elapsed);
+      renderer.render(scene, eye);
+      return;
+    }
     const kind = frameKind(
       now - lastDraw,
       dirty || moving,
@@ -1323,6 +1337,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
         orbitsVisible: !focus && $('orbits').checked,
         wireframe: $('wireframe').checked,
       });
+    if (surface) solar.animate?.(elapsed);
     bg.position.copy(eye.position);
     bg.material.opacity = overview ? skyOpacity(magnification) : 1;
     setSky(overview ? skyOpacity(magnification) : solar ? 0.36 : mode === 'deep' ? .08 : 0);
@@ -1343,22 +1358,44 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     const value = magnification.toFixed(1) + '×';
     if ($('magnification').textContent !== value) $('magnification').textContent = value;
   }
+  const poster = createPoster({
+    notify,
+    capture(width,height) {
+      try {
+        return captureScene(renderer,scene,eye,(aspect)=>{
+          if (mode === 'sky') sky.capture(aspect);
+          else renderer.render(scene, eye);
+        },width,height);
+      } finally { invalidate(); }
+    },
+    describe() {
+      const info = $('infoCard');
+      const source = {
+        deep: 'OpenNGC · NASA / 三维结构示意',
+        overview: 'HYG 4.1 · NASA Exoplanet Archive / 银盘结构示意',
+        catalog: 'HYG 4.1 · NASA Exoplanet Archive',
+        sky: 'HYG 4.1 · Stellarium · Astronomy Engine',
+        solar: system ? 'NASA Exoplanet Archive / 轨道与外观示意' : 'NASA/JPL · Solar System Scope / 比例示意',
+        local: '本地 GLB',
+      }[mode] || 'NEXUS LAB / 教学示意';
+      return {
+        name: $('sceneTitle').textContent, mode, source, eyebrow: $('eyebrow').textContent,
+        subtitle: mode === 'sky' ? (sky.snapshot().depth ? '三维纵深 · 以太阳为原点' : '地球视角 · J2000') :
+          mode === 'overview' ? $('subtitle').textContent.split(' · ')[0] : $('subtitle').textContent,
+        scale: $('magnification').textContent,
+        summary: mode === 'overview' ? $('regionCoords').textContent :
+          mode === 'sky' ? $('skyRegionList').textContent :
+          info.hidden ? '' : info.querySelector('b')?.textContent || '',
+        details: mode === 'sky' && !$('skyStar').hidden ? [...$('skyStar').querySelectorAll('b,span')].map(e=>e.textContent).join(' · ') :
+          info.hidden ? '' : info.querySelector('p')?.textContent || '',
+        date: date ? '起点 ' + date.toISOString().slice(0,16).replace('T',' ') + ' UTC' :
+          (system || mode === 'overview' || mode === 'sky') && atlas ? '星表 ' + atlas.date : '',
+      };
+    },
+  });
   function save() {
-    const background = scene.background;
-    if (!background) scene.background = new T.Color('#091824');
-    if (mode === 'sky') sky.render(0, true, false);
-    else renderer.render(scene, eye);
-    scene.background = background;
-    invalidate();
-    canvas.toBlob((blob) => {
-      if (!blob) return notify('保存失败，请重试');
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'NEXUS-' + (mode === 'sky' ? sky.name : itemTitle()) + '.png';
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-      notify('已导出三维画面');
-    });
+    if (flight || passage || sky?.flying || motion.active || assembly) return notify('请在镜头停稳后导出');
+    poster.open();
   }
   function refresh() {
     model?.wireframe($('wireframe').checked);
@@ -1448,6 +1485,8 @@ export function createStudio({ onView, report, notify, cancelAim }) {
       document.removeEventListener('visibilitychange', resetTiming);
       quality.dispose();
       logbook.dispose();
+      poster.dispose();
+      streaks.dispose();
       deep.dispose();
       host.removeEventListener('wheel', wheel, true);
       endPassage();

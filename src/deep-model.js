@@ -30,6 +30,7 @@ const volumeShader = `
   uniform float seed;
   uniform int shape;
   uniform float power;
+  uniform float samples;
   void main() {
     vec3 ray = normalize(local - origin);
     float d = dot(-origin, ray);
@@ -37,17 +38,20 @@ const volumeShader = `
     if (h2 <= 0.) discard;
     float h = sqrt(h2);
     float start = max(0., d-h);
-    float stepLen = (d+h-start)/16.;
+    float stepLen = (d+h-start)/samples;
     float offset = fract(52.982 * fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
     vec3 light = vec3(0.);
     float transmission = 1.;
-    for (int i = 0; i < 16; i++) {
+    for (int i = 0; i < 48; i++) {
+      if(float(i) >= samples) break;
       vec3 p = origin + ray * (start + (float(i)+offset) * stepLen);
       vec3 uv = p * .18 + seed;
       float a = texture(noise3,uv).r - .5;
       float b = texture(noise3,uv*2.3+a*.05).r - .5;
       float c = texture(noise3,uv*6.4+b*.06).r - .5;
       float f = .55*a+.32*b+.22*c;
+      float wisps = texture(noise3, uv*13.+.12*c).r-.5;
+      f += wisps*.055;
       float ridge = exp(-30.*abs(f-.055));
       float edge = 1. - smoothstep(.62, .99, length(p));
       vec3 q = p * vec3(1.,1.21,1.31);
@@ -67,6 +71,19 @@ const volumeShader = `
         float lobes = length(vec3(abs(q.x)-.34,q.yz)) + .17*f;
         band = exp(-8.*abs(lobes-.32))+.4*exp(-4.*r*r);
         hue = smoothstep(.22,.41,lobes);
+      } else if(shape == 4) {
+        // A bright stellar nursery behind a dusty foreground curtain.
+        vec3 l = q - vec3(-.065,.06,.12);
+        float bright = exp(-15.*dot(l,l));
+        float fan = length(q*vec3(.68,1.,.85))+.42*f;
+        float front = q.y+.21*sin(q.x*5.+f*3.)-.16*q.z+.42*f;
+        float dust = exp(-10.*abs(front)) * smoothstep(-.17,.49,q.z);
+        transmission *= exp(-dust*stepLen*18.);
+        float rim = exp(-24.*abs(fan-.55)) * smoothstep(-.19,.14,b);
+        band = (.21+3.1*ridge+2.*smoothstep(-.13,.22,f))*exp(-3.7*fan*fan)
+          + .94*bright + rim*1.15;
+        hue = clamp(.48+2.2*f+.44*q.y-.4*q.x+bright*.36,0.,1.);
+        light += vec3(1.,.82,.62)*bright*bright*2.5*stepLen*transmission;
       } else {
         float lane = abs(q.y - .19*sin(6.*q.x + seed) - q.z*.4 + f*.35);
         float dust = exp(-18.*lane) * smoothstep(-.19,.1,b);
@@ -74,13 +91,15 @@ const volumeShader = `
         band = exp(-3.6*r*r)*(.28+2.7*smoothstep(-.1,.22,f)+ridge);
         hue = smoothstep(-.08,.22,f-.17*q.x+.14*q.y);
       }
-      light += mix(cool,warm,hue)*band*edge*transmission*stepLen*(.74+2.1*f+.48*ridge);
+      vec3 emission = mix(cool,warm,hue);
+      emission += vec3(.48,.26,.09) * ridge * smoothstep(-.04,.27,c+wisps*.2);
+      light += emission*band*edge*transmission*stepLen*(.74+2.1*f+.48*ridge);
     }
     gl_FragColor = vec4(1. - exp(-power*max(light,vec3(0.))),1.);
   }`;
 
 function volume(item, colors) {
-  const shape = item.kind === 'SNR' ? 1 : item.kind === 'PN' ? ([27, 76].includes(item.n) ? 3 : 2) : 0;
+  const shape = item.kind === 'SNR' ? 1 : item.kind === 'PN' ? ([27, 76].includes(item.n) ? 3 : 2) : item.n === 42 ? 4 : 0;
   const mesh = new T.Mesh(
     new T.SphereGeometry(2.35, 36, 24),
     new T.ShaderMaterial({
@@ -89,6 +108,7 @@ function volume(item, colors) {
         cool: { value: colors[0] }, warm: { value: colors[1] },
         seed: { value: item.n * 0.761 },
         power: { value: item.n === 45 ? 0.31 : shape ? 1.62 : 1.22 },
+        samples: { value: 28 },
         shape: { value: shape },
       },
       vertexShader: `
@@ -108,6 +128,10 @@ function volume(item, colors) {
     }),
   );
   mesh.name = '发光气体 · 体积示意';
+  mesh.onBeforeRender = renderer => {
+    const dpr = renderer.getPixelRatio();
+    mesh.material.uniforms.samples.value = dpr < 1 ? 16 : dpr > 1.9 ? 42 : 28;
+  };
   return mesh;
 }
 
@@ -142,6 +166,13 @@ function particles(item, colors, random) {
   }
   if (globular) add(0, 0, 0, palette[0], -280, .54);
   if (item.kind === 'SNR' || item.kind === 'PN') add(0, 0, 0, palette[2], 32, 1.35);
+  if (item.n === 42) {
+    const cluster = new T.Color(0xc2ebff);
+    for (const [x,y,z] of [[-.16,.09,.2],[-.22,.16,.25],[-.12,.21,.22],[-.06,.11,.3]]) {
+      add(x,y,z,cluster,57,1.7);
+      add(x,y,z,cluster,-92,.18);
+    }
+  }
   if (colors && item.n !== 45) {
     // Thin curved strands in 3D break up the broad clouds at high zoom.
     const strand = new T.Color();
@@ -165,6 +196,10 @@ function particles(item, colors, random) {
           r = 1.27 + .34 * Math.cos(k) + ripple;
           depth = .39 * Math.sin(k) + ripple;
           if (item.n === 27 || item.n === 76) r *= .66 + .4 * Math.abs(Math.cos(a));
+        }
+        if (item.n === 42) {
+          r *= .67 + .32*Math.sin(3.*a+.4) + .11*k;
+          depth += .5 * Math.sin(2.*a + k);
         }
         add(Math.cos(a) * r, Math.sin(a) * r * .82, depth, strand,
           -3 - random() * 7, (.08 + random() * .26) * Math.sin(t * Math.PI));

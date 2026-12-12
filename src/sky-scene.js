@@ -2,6 +2,7 @@ import * as T from 'three';
 import { STAR_COUNT } from './stellar-data.js';
 import { turbulence } from './galaxy-detail.js';
 import { fitSkyEdges, skyEdges } from './sky-regions.js';
+import { createSkyArt } from './sky-art.js';
 
 // An illustrative, camera-independent dust band along the Galactic equator.
 // Its pole is the J2000 Galactic-north row used by toGalaxyPosition,
@@ -148,6 +149,8 @@ function clear(group) {
 
 export function createSkyScene({ patterns, stars }, texture) {
   const scene = new T.Scene();
+  const art = createSkyArt();
+  scene.add(art.mesh);
   const edges = skyEdges();
   const outline = lines([], 0x52b9d7, 0.46);
   const hosts = new T.Points(
@@ -277,6 +280,7 @@ export function createSkyScene({ patterns, stars }, texture) {
   }
   function render(renderer, camera, showLines, overlay = {}) {
     const fade = overlay.opacity ?? 0;
+    art.draw(current, camera, overlay.art ? fade : 0);
     outline.visible = !!overlay.bounds && fade > 0;
     outline.material.opacity = 0.46 * fade;
     hosts.visible = !!overlay.systems && !!directions.length && fade > 0;
@@ -323,6 +327,7 @@ export function createSkyScene({ patterns, stars }, texture) {
       clear(active);
       clear(neighbours);
       clear(backdrop);
+      art.dispose();
       for (const part of [outline, hosts]) {
         part.geometry.dispose();
         part.material.dispose();

@@ -1,0 +1,132 @@
+#poster {
+  width: min(1080px, 95vw, 140dvh);
+  max-height: 94dvh;
+  color: var(--ink);
+  background: linear-gradient(124deg, #0b2635, #06141f 45%, #061725);
+  border: 1px solid #386d80;
+  border-top: 2px solid var(--accent);
+}
+#poster .dialog-head {
+  padding: 10px 20px;
+}
+#posterTitle {
+  margin: 0;
+  font-size: 17px;
+}
+#posterClose {
+  width: 32px;
+  height: 32px;
+  color: #a6c8dc;
+}
+#poster .poster-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 210px;
+  gap: 22px;
+  padding: 20px;
+  align-items: center;
+}
+#poster .poster-frame {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #020a11;
+  outline: 1px solid #315269;
+  border-radius: 5px;
+  overflow: hidden;
+}
+#posterPreview {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  display: block;
+}
+#posterError {
+  color: #ffd495;
+  padding: 0 20px;
+}
+#poster .poster-options {
+  display: grid;
+  gap: 10px;
+}
+#poster .poster-options strong,
+#poster .poster-options label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #dceef9;
+}
+#posterStyles {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+#posterStyles button {
+  display: grid;
+  grid-template-columns: 28px auto;
+  gap: 4px 8px;
+  justify-content: start;
+  text-align: left;
+  padding: 10px 12px;
+  color: #c3d9e5;
+  background: #0a1e2d;
+  border: 1px solid #264356;
+  border-radius: 5px;
+}
+#posterStyles button[aria-pressed='true'] {
+  border-color: #29cadb;
+  background: linear-gradient(100deg, #0c3c49, #092836);
+  color: var(--accent);
+  box-shadow: inset 3px 0 var(--accent);
+}
+#posterStyles svg {
+  grid-row: span 2;
+  width: 21px;
+  height: 21px;
+}
+#posterStyles small {
+  color: #a5bfce;
+  font-size: 12px;
+}
+#posterSize {
+  height: 38px;
+  width: 100%;
+  border: 1px solid #35576a;
+  border-radius: 5px;
+  padding: 0 10px;
+  color: #e3f7ff;
+  background: #05121f;
+  cursor: pointer;
+}
+#poster .poster-footer,
+#posterNotice {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+#poster .poster-footer {
+  border-top: 1px solid var(--line);
+  padding: 13px 20px;
+  justify-content: space-between;
+  background: #081925;
+}
+#posterNotice {
+  font-size: 12px;
+  color: #b0ccdd;
+}
+#posterNotice svg {
+  color: #6fdfe2;
+  width: 15px;
+}
+#posterDownload {
+  padding: 10px 24px;
+  background: var(--accent);
+  border-radius: 5px;
+  color: #041c27;
+  font-weight: 700;
+}
+#poster button:enabled:hover {
+  filter: brightness(1.2);
+}

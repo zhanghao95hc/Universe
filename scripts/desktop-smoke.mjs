@@ -21,6 +21,24 @@ try {
   const click = s => el(s).click();
   const text = s => el(s).innerText();
   const wait = s => el(s).waitFor({ state: 'visible' });
+  async function checkExport(style, width) {
+    const originalSize = await el('#scene > canvas').first().evaluate(c => [c.width,c.height]);
+    await click('#screenshot');
+    await click(style);
+    await el('#posterSize').selectOption(String(width));
+    const pending = page.waitForEvent('download', {timeout:30000});
+    await click('#posterDownload');
+    const download = await pending;
+    assert.match(download.suggestedFilename(), /^NEXUS-.*\.png$/);
+    const chunks = [];
+    for await (const chunk of await download.createReadStream()) chunks.push(chunk);
+    const png = Buffer.concat(chunks);
+    assert.equal(png.readUInt32BE(16), width);
+    assert.equal(png.readUInt32BE(20), width * 9 /16);
+    assert(png.byteLength > width * 20);
+    if (await el('#posterClose').isVisible()) await click('#posterClose');
+    assert.deepEqual(await el('#scene > canvas').first().evaluate(c => [c.width,c.height]), originalSize);
+  }
   const search = async q => {
     if (!await el('#systemQuery').isVisible()) await click('#systemsLink');
     await el('#systemQuery').fill(q);
@@ -144,6 +162,20 @@ try {
   assert.equal(await text('#sceneTitle'), 'TRAPPIST-1');
   await click('#back');
   assert.equal(await text('#sceneTitle'), '宝瓶座');
+  await click('#skyArt');
+  assert.equal(await el('#skyArt').getAttribute('aria-pressed'), 'false');
+  await click('#skyArt');
+  assert.equal(await el('#skyArt').getAttribute('aria-pressed'), 'true');
+  await checkExport('#posterArt',1920);
+  await click('#back');
+  await wait('#scene[data-view=overview]');
+  await click('#solarLink');
+  await wait('#scene[data-view=solar]');
+  await el('#findPlanet').selectOption('earth');
+  await page.waitForFunction(()=>document.getElementById('sceneTitle').textContent==='地球');
+  await checkExport('#posterScience',2560);
+  await el('#findPlanet').selectOption('sun');
+  await checkExport('#posterClean',3840);
   await page.route('**/catalog/exoplanets.json.gz', r => r.fulfill({ status: 503 }));
   await page.reload();
   await wait('#systemsLink:enabled');

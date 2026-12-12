@@ -45,6 +45,7 @@ function createSky(
   const controls = document.createElement('div');
   controls.className = 'sky-overlay-controls';
   controls.innerHTML = `
+    <button id="skyArt" data-aim="sky:art" title="原创星座意象图，仅供辨认图案">星绘</button>
     <button id="skyBounds" data-aim="sky:bounds" title="显示当前星座的天球边界">天区边界</button>
     <button id="skySystems" data-aim="sky:systems" title="金点表示已知距离，粉环仅有方向">系统方向</button>
     <button id="skyRegionList" data-aim="sky:region" title="仅浏览当前星座天区内的行星系统"></button>`;
@@ -55,6 +56,7 @@ function createSky(
   $('skyUI').append(locator);
   let current = patterns[0],
     depth = false,
+    showArt = true,
     showBounds = true,
     showSystems = true,
     directions = [],
@@ -123,6 +125,8 @@ function createSky(
       (depth ? '三维纵深 · 虚线指向太阳' : '地球视角 · J2000') + extras + host;
     $('skyDepth').setAttribute('aria-pressed', String(depth));
     $('skyEarth').setAttribute('aria-pressed', String(!depth));
+    $('skyArt').setAttribute('aria-pressed', String(showArt));
+    $('skyArt').disabled = depth;
     $('skyBounds').setAttribute('aria-pressed', String(showBounds));
     $('skyBounds').disabled = depth;
     $('skySystems').setAttribute('aria-pressed', String(showSystems));
@@ -208,6 +212,7 @@ function createSky(
       depth,
       hip: pinned?.hip ?? null,
       bounds: showBounds,
+      art: showArt,
       systems: showSystems,
       ...serializeSkyPose(flight?.to || pose || skyPose(current, depth, width / height)),
     };
@@ -219,6 +224,7 @@ function createSky(
     if (!saved) return goTo(state.id, state.depth, state.hip);
     const star = pattern.members.find((s) => s.hip === Number(state.hip));
     showSystems = state.systems !== false;
+    showArt = state.art !== false;
     showBounds = state.bounds !== false;
     return show(pattern, !!state.depth, false, state.depth && !star?.dist ? null : star, saved);
   }
@@ -330,7 +336,12 @@ function createSky(
       else flight = { from: pose, to, elapsed: 0, startDepth: 0 };
       invalidate();
     } else if (id === 'sky:region') open(hand, current);
-    else if (id === 'sky:bounds' || id === 'sky:systems') {
+    else if (id === 'sky:art') {
+      if (depth) return;
+      showArt = !showArt;
+      setTitle();
+      invalidate();
+    } else if (id === 'sky:bounds' || id === 'sky:systems') {
       if (depth) return;
       if (id === 'sky:bounds') {
         showBounds = !showBounds;
@@ -620,6 +631,27 @@ function createSky(
   };
   for (const surface of [canvas, labels])
     for (const [type, handler] of Object.entries(events)) surface.addEventListener(type, handler);
+  function drawView() {
+    placeSkyCamera(camera, pose);
+    model.render(renderer, camera, $('skyLines').checked, {
+      bounds: showBounds,
+      art: showArt,
+      systems: showSystems,
+      opacity: 1 - T.MathUtils.smoothstep(depthAmount, 0, 0.22),
+      depth: depthAmount,
+    });
+  }
+  function capture(aspect) {
+    if (!pose || !Number.isFinite(aspect) || aspect <= 0) return;
+    const original = camera.aspect;
+    try {
+      camera.aspect = aspect;
+      drawView();
+    } finally {
+      camera.aspect = original;
+      placeSkyCamera(camera, pose);
+    }
+  }
   function render(delta, dirty, auto) {
     if (flight) {
       flight.elapsed += delta;
@@ -637,13 +669,7 @@ function createSky(
       dirty = true;
     }
     if (!dirty) return;
-    placeSkyCamera(camera, pose);
-    model.render(renderer, camera, $('skyLines').checked, {
-      bounds: showBounds,
-      systems: showSystems,
-      opacity: 1 - T.MathUtils.smoothstep(depthAmount, 0, 0.22),
-      depth: depthAmount,
-    });
+    drawView();
     if (delta !== 0) {
       projectSystems();
       place();
@@ -665,6 +691,7 @@ function createSky(
     mark,
     transform,
     zoom,
+    capture,
     render,
     isOpen,
     close,

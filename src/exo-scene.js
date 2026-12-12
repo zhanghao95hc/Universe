@@ -46,14 +46,34 @@ const palettes = {
   pearl: ['#352442', '#967fa8', '#fff0e3'],
 };
 
-function appearance(planet, seed) {
-  if (!planet) return 'star';
-  if (positive(planet.temp)) {
-    if (planet.temp > 1000) return 'ember';
-    if (planet.temp > 430) return seed > 0.45 ? 'ochre' : 'dune';
-    if (planet.temp < 180) return seed > 0.5 ? 'frost' : 'jade';
-  }
-  return ['slate', 'dune', 'jade', 'pearl', 'frost', 'ochre'][Math.floor(seed * 6)];
+// Visual bins only. Neither equilibrium temperature nor size establishes
+// composition. Never treat a bound or a projected mass as an exact value.
+export function planetAppearance(planet) {
+  const usable = key => positive(planet[key]) && !planet.limits?.[key];
+  const sizeField = usable('radius') ? 'radius'
+    : usable('mass') && planet.massType !== 'Msini' ? 'mass' : null;
+  const temperature = usable('temp') ? planet.temp : null;
+  const basis = [sizeField, temperature && 'temp'].filter(Boolean);
+  const inferred = basis.some(key => planet.calculated?.includes(key)) ||
+    (sizeField === 'mass' && planet.massType === 'M-R relationship');
+  const bins = sizeField === 'radius' ? [1.8, 5] : [7, 50];
+  const scale = !sizeField ? 'unknown'
+    : planet[sizeField] >= bins[1] ? 'large'
+      : planet[sizeField] >= bins[0] ? 'medium' : 'small';
+  const size = { large: '大型行星', medium: '中型行星', small: '小型行星', unknown: '行星' };
+  const thermal = !temperature ? '' : temperature >= 1000 ? '高温'
+    : temperature >= 430 ? '暖色' : temperature < 180 ? '低温' : '';
+  const seed = hash(planet.name + '-tone');
+  const palette = !basis.length ? 'slate'
+    : thermal === '高温' ? 'ember'
+      : thermal === '暖色' ? (seed > .45 ? 'ochre' : 'dune')
+        : thermal === '低温' ? (seed > .5 ? 'frost' : 'jade')
+          : scale === 'large' ? (seed > .5 ? 'pearl' : 'ochre')
+            : scale === 'medium' ? (seed > .5 ? 'jade' : 'frost')
+              : seed > .5 ? 'slate' : 'dune';
+  const label = !basis.length ? '参数不足 · 通用示意'
+    : thermal + size[scale] + (inferred ? ' · 估算示意' : ' · 示意');
+  return { scale, basis, inferred, palette, label };
 }
 
 const vertex = `
@@ -129,14 +149,31 @@ const fragment = `
       float lightCos = dot(n,normalize(vLight));
       float daylight = sqrt(max(lightCos,0.));
       vec3 base;
-      #ifdef GIANT
-        float flow = terrain(p * vec3(3.,18.,3.) + 2.6 * clouds);
+      #if defined(GIANT) || defined(MIDSIZE)
+        float spin = .015*clockPhase + .22*sin(sphere.y*11.+seed*19.);
+        mat2 jet = mat2(cos(spin),-sin(spin),sin(spin),cos(spin));
+        vec3 flowPoint = p;
+        flowPoint.xz = jet*sphere.xz;
+        float flow = terrain(flowPoint * vec3(3.,18.,3.) + 2.6 * clouds);
         float latitude = sphere.y + .067*(flow-.5) + .04*(clouds-.5);
         float belts = .48 + .23*sin(latitude*28. + seed*17.) + .14*sin(latitude*81.)
                     + .07*sin(latitude*167.) + .35*(flow-.5);
+        #ifdef MIDSIZE
+          belts = mix(.23+.62*clouds,belts,.28);
+          belts += .21*flow-.095;
+        #else
+          vec3 center = normalize(vec3(cos(seed*59.),(seed-.5)*.8,sin(seed*59.)));
+          vec3 storm = flowPoint;
+          storm.y = sphere.y;
+          float eye = length((storm - center)*vec3(1.,2.3,1.)) + .045*(flow-.5);
+          belts += exp(-40.*eye*eye)*(.22*cos(eye*75.-clockPhase*.47)+.18);
+        #endif
         base = mix(lowTone, midTone, smoothstep(.05,.49,belts));
         base = mix(base, highTone, smoothstep(.43,.89,belts));
         base *= .65 + flow*.64;
+      #elif defined(GENERIC)
+        base = mix(lowTone,midTone,.38+.56*clouds);
+        base = mix(base,highTone,.29*smoothstep(.53,.73,clouds));
       #else
         float rocks = terrain(p*17. + clouds*3.);
         float relief = .74*clouds + .26*rocks + .035*field3(p*180.);
@@ -144,13 +181,14 @@ const fragment = `
         base = mix(lowTone,midTone,smoothstep(.32,.53,relief));
         base = mix(base,highTone,smoothstep(.54,.75,relief));
         base *= .72 + slope*.45;
-        float haze = smoothstep(.54,.8,terrain(p*vec3(7.,20.,7.) + clouds));
+        float haze = smoothstep(.54,.8,terrain(p*vec3(7.,20.,7.) + clouds + clockPhase*.019));
         base = mix(base,highTone,.42*haze);
       #endif
-      rgb = base * (vec3(.19,.205,.24) + illumination * daylight * 1.55);
-      rgb += (highTone+.14)*pow(1.-facing,3.3) * (.24 + daylight * .65);
+      rgb = base * (vec3(.095,.12,.15) + illumination * daylight * 1.55);
+      rgb += (highTone+.14)*pow(1.-facing,3.6) * (.12 + daylight * .56);
       #ifdef HOT
-        rgb += vec3(.68,.092,.009) * pow(max(0.,1.-abs(clouds-.46)*37.),2.);
+        float veins = pow(max(0.,1.-abs(clouds-.46)*37.),2.);
+        rgb += vec3(.82,.109,.011)*veins*(.68+.25*sin(clockPhase*1.3+11.*sphere.y));
       #endif
     #endif
     gl_FragColor = vec4(rgb,1.);
@@ -158,11 +196,11 @@ const fragment = `
   }
 `;
 
-function makeGlow(color) {
+function makeGlow(color, clockPhase) {
   const glow = new THREE.Mesh(
     new THREE.PlaneGeometry(8, 8),
     new THREE.ShaderMaterial({
-      uniforms: { colorTone: { value: color } },
+      uniforms: { colorTone: { value: color }, clockPhase },
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
@@ -178,11 +216,13 @@ function makeGlow(color) {
       fragmentShader: `
       varying vec2 vCoord;
       uniform vec3 colorTone;
+      uniform float clockPhase;
       void main() {
         float r = length(vCoord);
         float d = max(0.,3.5*r-1.);
         float a = atan(vCoord.y,vCoord.x);
-        float rays = .88 + .09*sin(a*19.) + .06*sin(a*47.);
+        float warp = sin(9.*a+clockPhase*.23);
+        float rays = .81 + .14*sin(a*19.+warp) + .09*sin(a*47.+d*warp*2.);
         float lightness = (exp(-8.*d) + .48 * exp(-1.5*d)) * rays * (1.-smoothstep(.65,1.,r));
         gl_FragColor = vec4(colorTone,lightness);
         #include <colorspace_fragment>
@@ -266,8 +306,8 @@ export function createExoSystem(host) {
   const center = new THREE.Vector3();
   const tone = starTone(host.teff);
   const illumination = new THREE.Color(1, 1, 1).lerp(tone, 0.29);
-  const glow = makeGlow(tone);
   const clockPhase = { value: 0 };
+  const glow = makeGlow(tone, clockPhase);
   const planets = [...host.planets];
   // Choose a single ordering key for all rows to avoid mixing days with AU.
   const key = planets.every((p) => positive(p.au)) ? 'au' : 'period';
@@ -285,20 +325,23 @@ export function createExoSystem(host) {
     const id = planet ? planet.name : 'host';
     const name = planet ? planet.name : host.name;
     const seed = hash(name);
-    const palette = appearance(planet, hash(name + '-tone'));
+    const appearance = planet ? planetAppearance(planet) : null;
     const colors = planet
-      ? palettes[palette].map((value) => new THREE.Color(value))
+      ? palettes[appearance.palette].map((value) => new THREE.Color(value))
       : [tone, tone, tone];
-    const large = planet && (positive(planet.radius) ? planet.radius > 3 : planet.mass > 25);
     const radius = !planet
       ? 0.52
-      : positive(planet.radius)
+      : appearance.basis.includes('radius')
         ? clamp(0.122 + 0.046 * Math.log2(1 + planet.radius), 0.13, planets.length > 7 ? 0.228 : 0.26)
         : 0.174;
     const material = new THREE.ShaderMaterial({
       vertexShader: vertex,
       fragmentShader: fragment,
-      defines: { HOST_STAR: !planet, GIANT: Boolean(large), HOT: palette === 'ember' && !large },
+      defines: {
+        HOST_STAR: !planet, GIANT: appearance?.scale === 'large',
+        MIDSIZE: appearance?.scale === 'medium', GENERIC: appearance?.scale === 'unknown',
+        HOT: appearance?.palette === 'ember' && appearance.scale === 'small',
+      },
       uniforms: {
         lowTone: { value: colors[0] },
         midTone: { value: colors[1] },
@@ -324,16 +367,18 @@ export function createExoSystem(host) {
     } else {
       mesh.add(glow);
     }
-    return { id, name, radius, mesh, planet, orbit, color: '#' + colors[1].getHexString() };
+    return { id, name, radius, mesh, planet, orbit, appearance, color: '#' + colors[1].getHexString() };
   });
   let elapsed = 0,
     disposed = false;
+  function animate(time) {
+    if (!disposed && Number.isFinite(time)) clockPhase.value = time;
+  }
   function update({ delta = 0, playing = false, wireframe = false, orbitsVisible = true } = {}) {
     if (disposed) return;
     group.getWorldPosition(center);
     const step = playing && positive(delta) ? delta : 0;
     elapsed += step;
-    clockPhase.value = elapsed;
     for (const { mesh, orbit } of bodies) {
       mesh.material.wireframe = wireframe;
       mesh.rotation.y += step * (orbit ? 0.08 : 0.032);
@@ -355,5 +400,5 @@ export function createExoSystem(host) {
     group.removeFromParent();
     group.clear();
   }
-  return { group, bodies, update, dispose };
+  return { group, bodies, update, animate, dispose };
 }

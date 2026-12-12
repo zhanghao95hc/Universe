@@ -40,6 +40,16 @@ main.exploring #handMonitor, #viewport:fullscreen #handMonitor {
 #unlockRegion:hover { color: #fff; border-color: #6bfaff; }
 #periodNote { color: #ffcf90; line-height: 1.5; margin: 4px 0; }
 #playingRow:has(:disabled) { opacity: .6; cursor: default; }
+.gesture svg { overflow: visible; }
+.gesture circle { fill:#ffe5a0; stroke:#dd8f28; stroke-width:1.3; opacity:0; transform-origin:center; transform-box:fill-box; }
+.gesture:is(:hover,.active) circle { opacity:1; }
+@media (prefers-reduced-motion: no-preference) {
+  .gesture:is(:hover,.active) circle { animation: finger-beacon 1.25s infinite ease-in-out alternate; }
+  @keyframes finger-beacon {
+    from { transform: scale(.86); }
+    to { transform: scale(1.42); filter:drop-shadow(0 0 3px #ffd475); }
+  }
+}
 #handPointer[data-phase=aim] { border-color: #58fcff; box-shadow: 0 0 12px #00f4ff66; }
 #handPointer[data-phase=ready] { border-color: #ffe793; box-shadow: 0 0 22px #ffbf38; }
 .confirmed-point {

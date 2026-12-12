@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { elementsAt, julianCenturies } from './ephemeris.js';
+import { turbulence } from './galaxy-detail.js';
+import { makeProminences, makeEarthLayers, makeRings } from './solar-effects.js';
 
 const TAU = 2 * Math.PI;
 const RAD = Math.PI / 180;
@@ -194,6 +196,8 @@ function makeOrbit(body) {
 
 const sphereVertex = `
   varying vec2 vUv;
+  varying vec3 surface;
+  varying vec3 pole;
   varying vec3 vNormal;
   varying vec3 vEye;
   varying vec3 vLight;
@@ -201,6 +205,8 @@ const sphereVertex = `
   void main() {
     vec4 view = modelViewMatrix * vec4(position, 1.);
     vUv = uv;
+    surface = position;
+    pole = normalMatrix * vec3(0.,1.,0.);
     vNormal = normalMatrix * normal;
     vEye = -view.xyz;
     vLight = (viewMatrix * vec4(sunCenter, 1.) - modelViewMatrix * vec4(0., 0., 0., 1.)).xyz;
@@ -211,12 +217,18 @@ const sphereVertex = `
 // Evaluate lighting in the Sun's direction, independent of the lab's cyan studio lights.
 const sphereFragment = `
   varying vec2 vUv;
+  varying vec3 surface, pole;
   varying vec3 vNormal;
   varying vec3 vEye;
   varying vec3 vLight;
   uniform sampler2D albedo;
   uniform vec3 tint;
   uniform bool mapped;
+  uniform float phase;
+  uniform highp sampler3D structure;
+  #ifdef SATURN
+    uniform sampler2D bands;
+  #endif
   #ifdef EARTH
     uniform sampler2D clouds;
     uniform sampler2D night;
@@ -225,27 +237,70 @@ const sphereFragment = `
   void main() {
     vec3 n = normalize(vNormal);
     vec3 eye = normalize(vEye);
-    float facing = max(0., dot(n, eye));
-    vec3 base = mapped ? texture2D(albedo, vUv).rgb : tint;
+    float facing = clamp(dot(n, eye),0.,1.);
+    vec3 p = normalize(surface);
+    vec2 st = vUv;
+    #ifdef GIANT
+      float jet = sin(19.*p.y) + .5*sin(37.*p.y);
+      st.x += .008*sin(phase*.24)*jet;
+    #endif
+    vec3 base = mapped ? texture2D(albedo, st).rgb : tint;
     #ifdef SUN
-      float plasma = clamp(dot(base, vec3(.35, .6, .05)), 0., 1.);
-      vec3 color = base * vec3(1.8, 1.28, .85) + vec3(.42, .10, .006);
-      color += vec3(1., .6, .17) * pow(plasma, 2.);
-      color += vec3(.92, .53, .14) * (1. - smoothstep(0., .26, facing));
+      vec3 drift = .026 * vec3(sin(phase*.75),cos(phase*.66),sin(phase*.49));
+      float wave = texture(structure,p*.31+drift*.46).r;
+      float granules = texture(structure,p*1.9+drift+.056*wave).r;
+      float fine = texture(structure,p*6.4+drift+.062*granules).r;
+      float detail = 1.-smoothstep(.004,.023,length(fwidth(p)));
+      float flux = .49*base.r + .24*base.g + .28*wave
+        + detail*(.32*(granules-.5)+.23*(fine-.5));
+      float plasma = smoothstep(.24,.93,flux);
+      vec3 color = mix(vec3(.64,.048,.002),vec3(1.5,.58,.035),plasma);
+      color += vec3(.16,.42,.32)*pow(plasma,4.);
+      color *= .58+.42*sqrt(facing);
+      color += vec3(.69,.23,.035)*pow(1.-facing,8.);
     #else
-      float cosine = dot(n, normalize(vLight));
-      float daylight = smoothstep(-.16, .42, cosine);
-      #ifdef EARTH
-        float vapor = texture2D(clouds, vec2(fract(vUv.x + cloudDrift), vUv.y)).r;
-        base = mix(base, vec3(.94, .972, 1.), min(.95, vapor * 1.4));
+      vec3 light = normalize(vLight);
+      float cosine = dot(n, light);
+      float daylight = smoothstep(-.17, .32, cosine);
+      #ifdef GIANT
+        float flow = texture(structure,p*vec3(.8,5.8,.8)+.01*phase).r;
+        base *= .94 + .12*flow;
       #endif
-      vec3 color = base * (vec3(.17, .19, .24) + vec3(1.55, 1.52, 1.48) * sqrt(max(0., cosine)));
-      color += base * .15 * daylight;
+      #ifdef ROCKY
+        // Directional microrelief estimated from albedo, not a height dataset.
+        float value = dot(base, vec3(.27,.63,.10));
+        float noise = texture(structure, p * 5.).r;
+        float h = value + .037 * noise;
+        float slope = dot(vec2(dFdx(h), dFdy(h)), light.xy);
+        float detail = 1. - smoothstep(.007,.036,length(fwidth(p)));
+        base *= clamp(1. + 1.55*slope*detail,.69,1.31);
+      #endif
+      float diffuse = sqrt(max(0., cosine));
+      #ifdef SATURN
+        vec3 axis = normalize(pole);
+        float elevation = dot(light, axis);
+        float t = -dot(n,axis) / (abs(elevation) < .0001 ? .0001 : elevation);
+        float u = (length(n+t*light)-1.15)/1.10;
+        float shade = texture2D(bands,vec2(u,.5)).a;
+        if (t > 0. && u >= 0. && u <= 1.) diffuse *= 1.-.78*shade;
+      #endif
+      vec3 color = base * (vec3(.10,.116,.155)+vec3(1.53,1.49,1.42)*diffuse);
       #ifdef EARTH
-        color += texture2D(night, vUv).rgb * 1.8 * (1. - daylight);
-        color += vec3(.10, .39, 1.) * pow(1. - facing, 2.8) * (.48 + daylight);
+        float shadow = texture2D(clouds,st+vec2(cloudDrift-.0018,.0013)).r;
+        color *= .58+.42*daylight;
+        color *= 1.-.41*shadow*daylight;
+        // The colour mask is a visual approximation of open water.
+        float water = smoothstep(.024,.098,base.b-max(base.r,base.g));
+        float sparkle = texture(structure,p*9.+.017*phase).r;
+        float mirror = max(0.,dot(reflect(-light,n),eye));
+        float glint = .85*pow(mirror,128.)+.14*pow(mirror,18.);
+        color += vec3(1.,.94,.77)*water*glint*(.7+.53*sparkle)*daylight;
+        vec3 cities = texture2D(night,st).rgb;
+        color += cities * vec3(2.15,1.82,1.46) * (1.-smoothstep(-.25,.03,cosine));
+        color += vec3(.045,.25,.94)*pow(1.-facing,3.3)*(.18+daylight);
+        color += vec3(.39,.099,.018)*exp(-21.*abs(cosine))*pow(1.-facing,1.9);
       #else
-        color += (tint + .13) * pow(1. - facing, 3.5) * (.15 + .28 * daylight);
+        color += (tint + .13) * pow(1. - facing, 4.) * (.085 + .28 * daylight);
       #endif
     #endif
     gl_FragColor = vec4(color, 1.);
@@ -253,13 +308,13 @@ const sphereFragment = `
   }
 `;
 
-function makeCorona() {
+function makeCorona(phase) {
   // Camera-facing corona stays centred on the 3D star at any viewing angle.
   const material = new THREE.ShaderMaterial({
     depthWrite: false,
     transparent: true,
     blending: THREE.AdditiveBlending,
-    uniforms: { phase: { value: 0 } },
+    uniforms: { phase },
     vertexShader: `
       varying vec2 vDisk;
       void main() {
@@ -277,44 +332,21 @@ function makeCorona() {
         if (r > 1.) discard;
         float d = max(0., r*3.8 - 1.);
         float angle = atan(vDisk.y, vDisk.x);
-        float rays = .85 + .12*sin(17.*angle + sin(phase + 5.*angle))
-                         + .10*sin(43.*angle + 2.*sin(phase + 9.*angle));
-        float arcs = pow(.5 + .5*sin(angle*9. + d*4. + sin(angle*23. + phase)), 4.);
-        float alpha = ((1.05 + .45*arcs)*exp(-7.*d) + .52*exp(-1.47*d)) * rays;
+        float t = phase * .29;
+        float wind = angle + .042*sin(angle*6.+t+d*2.);
+        float rays = .81 + .18*sin(17.*wind + sin(t + 5.*angle))
+                         + .12*sin(43.*wind + 2.*sin(t + 9.*angle));
+        float fine = pow(.5+.5*sin(113.*wind + 2.*sin(29.*angle-t)),4.);
+        float alpha = (.59*exp(-12.*d) + .28*exp(-1.82*d)) * rays;
+        alpha += .28*fine*exp(-3.*d)*(1.-smoothstep(.014,.06,fwidth(angle)));
         alpha *= 1. - smoothstep(.72, 1., r);
-        gl_FragColor = vec4(mix(vec3(1.,.24,.03), vec3(1.,.72,.27), exp(-5.*d)), alpha);
+        gl_FragColor = vec4(mix(vec3(1.,.22,.04), vec3(1.,.53,.12), exp(-5.*d)), alpha);
       }
     `,
   });
   const glow = new THREE.Mesh(new THREE.PlaneGeometry(8, 8), material);
   glow.raycast = () => {};
   return glow;
-}
-
-function makeRings(texture) {
-  const inner = 1.15,
-    outer = 2.25;
-  const geometry = new THREE.RingGeometry(inner, outer, 192);
-  const { position, uv } = geometry.attributes;
-  for (let i = 0; i < position.count; i++) {
-    const r = Math.hypot(position.getX(i), position.getY(i));
-    uv.setXY(i, (r - inner) / (outer - inner), 0.5);
-  }
-  const ring = new THREE.Mesh(
-    geometry,
-    new THREE.MeshBasicMaterial({
-      map: texture,
-      color: new THREE.Color(2, 1.92, 1.8),
-      side: THREE.DoubleSide,
-      transparent: true,
-      depthWrite: false,
-      alphaTest: 0.02,
-    }),
-  );
-  ring.name = 'saturn-rings';
-  ring.rotation.x = -Math.PI / 2;
-  ring.userData.bodyId = 'saturn';
-  return ring;
 }
 
 // The full set of 2K maps with mip levels would occupy about 120 MiB on the GPU.
@@ -337,6 +369,7 @@ function createMaps(onChange) {
     const adaptive = details && typeof createImageBitmap === 'function';
     const texture = adaptive ? new THREE.Texture() : loader.load(url, ready);
     texture.colorSpace = THREE.SRGBColorSpace;
+    if (details) texture.wrapS = THREE.RepeatWrapping;
     texture.anisotropy = 4;
     textures.add(texture);
     if (adaptive) {
@@ -400,16 +433,22 @@ export const solarIndex = definitions.map(({ id, name, kind }) => ({ id, name, k
 export function createSolarSystem({ onChange } = {}) {
   const group = new THREE.Group();
   group.name = 'solar-system';
-  const geometry = new THREE.SphereGeometry(1, 80, 48);
+  const geometry = new THREE.SphereGeometry(1, 112, 72);
   const sunCenter = new THREE.Vector3();
   let disposed = false;
   const maps = createMaps(onChange);
 
-  const corona = makeCorona();
+  const phase = { value: 0 };
+  const structure = { value: turbulence() };
+  const cloudDrift = { value: 0 };
+  const corona = makeCorona(phase);
+  const prominences = makeProminences(phase);
+  const overlays = [corona, prominences];
   const bodies = definitions.map((def) => {
     const mapped = { value: false };
     const details = [];
     const uniforms = {
+      phase, structure,
       tint: { value: new THREE.Color(def.color) },
       sunCenter: { value: sunCenter },
       albedo: {
@@ -426,13 +465,18 @@ export function createSolarSystem({ onChange } = {}) {
     if (def.id === 'earth') {
       uniforms.clouds = { value: maps.load('2k_earth_clouds.jpg', null, details) };
       uniforms.night = { value: maps.load('2k_earth_nightmap.jpg', null, details) };
-      uniforms.cloudDrift = { value: 0 };
+      uniforms.cloudDrift = cloudDrift;
     }
+    if (def.id === 'saturn') uniforms.bands = { value: maps.load('2k_saturn_ring_alpha.png') };
     const material = new THREE.ShaderMaterial({
       uniforms,
       vertexShader: sphereVertex,
       fragmentShader: sphereFragment,
-      defines: { SUN: def.id === 'sun', EARTH: def.id === 'earth' },
+      defines: {
+        SUN: def.id === 'sun', EARTH: def.id === 'earth', SATURN: def.id === 'saturn',
+        ROCKY: ['mercury', 'venus', 'mars'].includes(def.id),
+        GIANT: ['jupiter', 'saturn', 'uranus', 'neptune'].includes(def.id),
+      },
     });
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = def.id;
@@ -459,9 +503,14 @@ export function createSolarSystem({ onChange } = {}) {
       group.add(path.line);
       path.positionAt(0, mesh.position);
     } else {
-      mesh.add(corona);
+      mesh.add(corona, prominences);
     }
-    if (def.id === 'saturn') mesh.add(makeRings(maps.load('2k_saturn_ring_alpha.png')));
+    if (def.id === 'earth') {
+      const layers = makeEarthLayers(geometry, sphereVertex, uniforms);
+      overlays.push(...layers);
+      mesh.add(...layers);
+    }
+    if (def.id === 'saturn') mesh.add(makeRings(uniforms.bands, uniforms.sunCenter));
     return { ...def, mesh, path };
   });
 
@@ -478,9 +527,13 @@ export function createSolarSystem({ onChange } = {}) {
       body.path.configure(body);
       body.path.positionAt(0, body.mesh.position);
     }
-    corona.material.uniforms.phase.value = 0;
-    bodies.find((body) => body.id === 'earth').mesh.material.uniforms.cloudDrift.value = 0;
     onChange?.();
+  }
+  // Atmospheric effects have a visual clock independent of the orbital epoch.
+  function animate(time) {
+    if (disposed || !Number.isFinite(time)) return;
+    phase.value = time;
+    cloudDrift.value = (time * .0012) % 1;
   }
   function update({ delta = 0, playing = false, orbitsVisible = true, wireframe = false } = {}) {
     if (disposed) return;
@@ -495,11 +548,9 @@ export function createSolarSystem({ onChange } = {}) {
       }
       mesh.rotation.y += step * body.spin;
       mesh.material.wireframe = wireframe;
-      if (body.id === 'earth') mesh.material.uniforms.cloudDrift.value = elapsed * 0.003;
       if (body.id === 'saturn') mesh.children[0].material.wireframe = wireframe;
     }
-    corona.visible = !wireframe;
-    corona.material.uniforms.phase.value = elapsed * 0.19;
+    for (const effect of overlays) effect.visible = !wireframe;
   }
   function dispose() {
     if (disposed) return;
@@ -510,9 +561,10 @@ export function createSolarSystem({ onChange } = {}) {
       obj.material?.dispose();
     });
     for (const g of geometries) g.dispose();
+    structure.value.dispose();
     maps.dispose();
     group.removeFromParent();
     group.clear();
   }
-  return { group, bodies, update, setDate, dispose };
+  return { group, bodies, update, animate, setDate, dispose };
 }

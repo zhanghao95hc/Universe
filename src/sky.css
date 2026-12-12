@@ -136,6 +136,11 @@
   padding: 0 10px;
   font-size: 13px;
 }
+#skyDock #skyArt[aria-pressed='true'] {
+  border-color: #8874bb;
+  background: linear-gradient(145deg, #332554, #15152d);
+  color: #e4d5ff;
+}
 #skyDock #skySystems[aria-pressed='true'],
 #skyDock #skyRegionList {
   border-color: #966837;
@@ -162,7 +167,7 @@
   border: 1px solid #ffe7a6;
   box-shadow: 0 0 8px #f7bb55ac, inset 0 0 6px #d394213d;
 }
-@container (max-width: 840px) {
+@container (max-width: 930px) {
   #skyDock #skyList,
   #skyDock [aria-pressed],
   #skyDock .sky-overlay-controls button {
@@ -170,6 +175,21 @@
     font-size: 12px;
   }
   #skyDock { gap: 3px; }
+}
+@container (max-width: 735px) {
+  #skyDock {
+    flex-wrap: wrap;
+    justify-content: center;
+    width: 402px;
+    max-width: 97%;
+  }
+  #skyDock .sky-overlay-controls {
+    justify-content: center;
+    width: 100%;
+    border: 0;
+    padding: 0;
+  }
+  #scene #skyStar { bottom: 116px; }
 }
 #skyLabels {
   position: absolute;

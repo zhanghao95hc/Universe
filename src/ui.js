@@ -89,6 +89,11 @@ const gestures = [
   ['fist', '握拳', '移动拳头平移视角', '平移'],
   ['reset', '剪刀手', '保持 0.7 秒复位', '重置'],
 ];
+const activeTips = {
+  open:[[16,6],[27,4],[37,9],[44,18]],
+  point:[[33,5]], zoom:[[11,5],[40,10]],
+  fist:[[24,19]], reset:[[22,5],[38,7]],
+};
 const toggle = (id, label, symbol) =>
   `<label class="toggle" id="${id}Row">${icon(symbol)}<span>${label}</span><input type="checkbox" role="switch" id="${id}"><i></i></label>`;
 const heading = (title) => `<div class="panel-head"><h2>${title}</h2></div>`;
@@ -115,7 +120,7 @@ export function mountUI() {
    <div class="gestures">${gestures
      .map(
        ([key, title, hint, tag]) => `<div class="gesture" data-gesture="${key}">
-    <svg viewBox="0 0 48 48" aria-hidden="true"><path d="${handSymbols[key]}"/></svg>
+    <svg viewBox="0 0 48 48" aria-hidden="true"><path d="${handSymbols[key]}"/>${activeTips[key].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="3"/>`).join('')}</svg>
     <div><b>${title}</b><span id="${key}Hint">${hint}</span></div><em>${tag}</em></div>`,
      )
      .join('')}</div>
@@ -262,6 +267,7 @@ export function mountUI() {
   <h3>探索记录与天区</h3><p>按 Ctrl + K 或打开顶栏搜索，可直达太阳系天体、星座、深空目标或指定行星。收藏视角可以保存当前取景，在本机重新打开。选中「星表覆盖」查看已收录系统的投影密度，距离提示以三维取景中心为起点。</p>
   <p>星座的天区系统按天球边界归类。天区中投影相邻的系统，在三维空间中可能相距遥远。缺少距离的目标只在方向图层和目录展示。</p>
   <h3>单手控制</h3><p>手掌朝向镜头，整只手放入取景框。尽量保持光线均匀。握拳平移、张掌旋转。缩放时伸直食指和小指，收起中指和无名指，拇指自然放松。伸出食指和中指保持 0.7 秒复位。单手校准可调整指针范围、灵敏度、缩放启动距离和停留时间。</p>
+  <h3>星绘与导出</h3><p>在星座的地球视角切换「星绘」，图案为原创艺术示意。相机按钮可以导出纯净画面、科学标注或探索海报，最高 3840 × 2160。图片只包含三维场景和选定的题注。</p>
   <h3>日期与模型</h3><p>在太阳系全景选择「行星位置」，可按 UTC 日期计算近似位置。「导入 GLB」支持内嵌资源的本地模型。切换模型后如需再次查看，请重新选择文件。</p>
   <h3>鼠标与键盘</h3><p>左键拖动旋转，右键拖动平移，滚轮缩放。触屏可单指旋转、双指缩放或平移。</p>
   <p>方向键旋转，＋ / − 缩放，R 复位，F 全屏，Esc 退出全屏或返回上一级。相机图标仅保存三维画面。</p>`,
