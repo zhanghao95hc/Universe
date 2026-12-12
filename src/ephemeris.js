@@ -37,6 +37,11 @@ const table = {
   ],
 };
 
+export const DAY_MS = 86400000;
+export const J2000_UTC = Date.UTC(2000, 0, 1, 12);
+export const START_UTC = Date.UTC(1800, 0, 1);
+export const END_UTC = Date.UTC(2051, 0, 1) - 1;
+
 // Effective UTC months from the NAIF leapseconds kernel naif0012.tls.
 // TAI - UTC = 10 s on 1972-01-01. No speculative leap seconds after 2017.
 const leapEpochs = [

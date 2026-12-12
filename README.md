@@ -4,7 +4,7 @@
 
 **[下载最新桌面版](https://github.com/zhanghao95hc/Universe/releases/latest)** · [选择 Windows 或 Mac 版本](#桌面版)
 
-> 1.5.0 源码使用食指和小指控制缩放，保留[全天星座](#全天星座)和三维纵深。下方的 v1.0.0 下载链接对应早期版本，不含星座和新缩放手势。
+> 2.0.0 源码已加入[行星分析、卫星轨道与科普导览](#行星分析与科普导览)，支持[独立更新系外行星星表](#星表更新)。下方的 v1.0.0 下载链接对应早期版本，不含星座和新缩放手势。
 
 ![Universe 银河全景，包含太阳系、Kepler-747 与 MOA-2011-BLG-293L 的入口，以及单手操作和取景刻度](docs/images/galaxy-overview.jpg)
 
@@ -31,7 +31,7 @@ Windows 版未使用发行商证书签名。Mac 版使用 ad-hoc 签名，未经
 
 ### 从源码打包
 
-构建端需 Node.js 24、Python 3.9+ 和 curl。以下命令可在 Windows x64 上生成两个平台的程序。首次运行会下载并校验 Electron 45.7.0 和各平台打包工具。应用资源在 `.build/app/` 暂存，安装包、免安装包和校验文件输出到 `release/`。这两个目录均由 Git 忽略。
+构建端需 Node.js 24、Python 3.9+ 和 curl。以下命令可在 Windows x64 上生成两个平台的程序。首次运行会下载并校验 Electron 45.7.0 和各平台打包工具。应用资源在 `.build/app/` 暂存，安装包、免安装包和校验文件按版本输出到 `release/v2.0.0/` 等子目录。这两个目录均由 Git 忽略。
 
 ```powershell
 npm ci
@@ -43,6 +43,8 @@ node scripts/release-manifest.mjs
 ```
 
 只需一个平台时，执行至 `desktop:prepare` 后选择对应的打包脚本即可。Mac 脚本支持 `--arch arm64` 或 `--arch x64`。在 macOS 上构建时需自行提供 rcodesign，可用 `--rcodesign` 指定路径。最后一步汇总四份产物，写入运行说明和 SHA-256 校验文件。使用发行商证书发布时，请参阅[平台代码签名和公证](https://www.electronjs.org/docs/latest/tutorial/code-signing)。
+
+[桌面发布工作流](.github/workflows/release.yml)支持在 GitHub Actions 手动构建和下载工作流产物。推送与 `package.json` 版本匹配的 `v主版本.次版本.修订号` 标签时，工作流会在 Windows 上运行单元测试、桌面 Chrome 回归和跨平台打包，再在独立任务中校验 SHA-256 并发布至 GitHub Releases。普通分支推送和手动构建不会创建 Release。发布账号需有写入权限。参考 [GitHub 工作流产物](https://docs.github.com/en/actions/tutorials/store-and-share-data)和 [GitHub CLI 发布参数](https://cli.github.com/manual/gh_release_create)。
 
 ## 启动与构建
 
@@ -89,9 +91,29 @@ npm run dev
 4. 在地球视角可以显示天区边界和行星宿主方向，放大或打开天区系统目录进入对应系统。切换三维纵深时，方向图层淡出，已知距离的连线星按空间分布展开。
 5. 试试搜「毕宿五」，点击或用食指停留在金环上，进入金牛座的 alf Tau 系统。返回时保留原来的星座和视角，再返回可继续探索原先的银河星区。
 
+## 行星分析与科普导览
+
+- **科普导览**提供「从太阳到火星」「从星座进入深空」「寻找其他行星系统」三条路线，共 20 站。每站有文字解说，默认停留 12 秒。打开对话框或离开当前标签页会暂停计时。也可点击或用食指停留操作上一步、暂停、下一步和结束。
+- **行星对比**支持 2 至 5 颗行星。按半径等比绘制圆盘，表格列出质量、半径、公转周期、轨道半长轴和偏心率。未知、上下限、估算、投影质量会分别标注。试试加入 HD 80606 b，在「轨道分析」中拖动公转进度，比较近星点和远星点。全系图按半长轴线性排列，单轨图在轨道面内按偏心率绘制，用「3D」可前往对应行星。
+- **时间控制**在太阳系、卫星轨道和有有效周期的系外系统中可用。选择正向或反向，每秒推进 1 小时、1 天、30 天或 1 年，再按「播放」。1 年按 365.25 天换算。画面暂停、悬停选取目标、打开对话框或离开当前标签页时，时钟会停下。
+- **天然卫星**可从地球、火星、木星、土星、天王星和海王星特写进入。指向「卫星轨道」并停留，再选择卫星。返回依次回到卫星群、母星特写和系统全景。也可按 Ctrl + K 直接搜索月球、木卫二或 Titan。内置 21 颗主要卫星，采用简化的 JPL 平均轨道，不能用来预测掩食。详见[卫星资料与局限](public/solar/satellites.txt)。
+- **科教模型**包括地球内部、太阳内部、空间望远镜和火星车，共 38 个可选部件。从地球或太阳特写点击「内部结构」也可进入。用拆解滑杆分离各层，点选或指向部件阅读说明。厚度与拆分路径为教学示意。详见[模型来源与比例约定](public/catalog/science-models.txt)。
+
+![土星的七颗主要卫星及时间轴](docs/images/saturn-moons.jpg)
+
+![地球内部的分层拆解](docs/images/earth-core.jpg)
+
+![科普导览中的猎户座](docs/images/guided-tour.jpg)
+
+## 星表更新
+
+在「搜索与收藏」中打开「星表更新」。点击「检查更新」会向本项目 GitHub 的 `main` 分支请求 [系外行星快照](public/catalog/exoplanets.json.gz)，不会自动安装。也可导入通过 `python scripts/pack-exoplanets.py` 生成的同格式文件。请核实文件来源与 SHA-256，程序会核查日期、字段、天体数量、坐标、论文引用和体积。只有更新日期的快照可安装，下载或导入上限 8 MiB，解压上限 32 MiB。
+
+新快照保存在当前浏览器或桌面端的 IndexedDB。安装和恢复内置星表时应用会重新加载，保留本机收藏并关闭当前模型与摄像头。如果应用升级带来了日期更晚或相同的内置星表，将优先使用内置版本。此功能覆盖系外行星目录，HYG、星座、卫星和深空数据仍随程序更新。
+
 ## 其他体验
 
-- **太阳系**。指向金色标记保持 1.5 秒，可查看太阳和八大行星。选择「行星位置」，用 UTC 日期或「此刻」定位并暂停。开启「行星公转」后从该时刻加速演示。「恢复演示」返回便于选择的初始排列。
+- **太阳系**。指向金色标记保持 1.5 秒，可查看太阳和八大行星。选择「行星位置」，用 UTC 日期或「此刻」定位并暂停。选择速度后按「播放」可从该时刻加速演示。「恢复演示」返回便于选择的初始排列。
 - **近邻星表**。用标记或下拉列表定位 30 颗命名恒星。和系外档案匹配的恒星可以直接进入系统。青色星点覆盖 1,000 pc 内的 3,913 颗已知行星宿主。其他恒星保留星表查询功能。
 - **拆模型**。从「模型选择」切换到聚变核心、轨道卫星或锂原子。点击或指向部件查看说明。指向「拆解模型」停留 1.5 秒可拆开，移开再对准「重新组装」即可合拢。拖动拆解滑块可观察中间状态。
 - **本机导入**。选择「导入 GLB」打开自包含的 GLB 2.0。独立刚体节点可分开观察，蒙皮模型按静态姿态查看。文件限 64 MiB、2,000 个网格图元和 200 万三角面，内嵌 PNG、JPEG、WebP 贴图每边不超过 4,096 像素。请勿使用外链资源、Draco、Meshopt 或 KTX 压缩。离开模型后需重新选择文件。
@@ -148,8 +170,8 @@ npm run dev
 - **方位与坐标**。右上方位图固定为银河俯视方向。金点表示太阳，白点表示银心，青圈表示当前星区，极小范围用最小圆圈标记，盘外位置以边缘方向表示。左上角为取景中心相对银心的近似坐标，单位 pc。X 正方向从银心指向太阳，Y 向银北，Z 朝银经 90°。指向宿主星采用其三维坐标，指向空白区域时默认与当前高度的银盘平行面相交，侧视时平滑过渡到与屏幕平行的取景面。
 - **近邻星表**显示 [HYG 4.1](https://github.com/astronexus/HYG-Database/blob/main/hyg/README.md) 中满足 0 < 距离 ≤ 1,000 秒差距的 109,400 条记录和独立的太阳标记。由 J2000 日心赤道坐标转换到银河坐标。星表覆盖不完整，距离有测量误差，亮度及颜色用于辅助观察。David Nash / Astronomy Nexus，CC BY-SA 4.0。见[数据格式与许可](public/catalog/LICENSE.txt)。
 - **系外行星**使用 [NASA Exoplanet Archive 的 PSCompPars](https://doi.org/10.26133/NEA13)。2026-12-12 本地快照含 6,477 颗已确认行星，按 hostname 分成 4,868 组，其中 1,073 组含多颗行星。多星系统的不同宿主可能分开归档，画面只绘制选定宿主与其行星。4,840 个宿主使用赤经、赤纬和距离转换为三维坐标。28 个缺距离的宿主只在目录中提供入口。数目来自该快照，后续归档可能变化。详见[快照说明与署名](public/catalog/exoplanets.txt)。
-- **系外系统的显示比例**。档案的复合参数可能来自不同论文，部分值为[估算](https://exoplanetarchive.ipac.caltech.edu/docs/pscp_calc.html)，未涵盖完整测量误差。显示轨距压缩并留出选择空间，球体放大，必要时减小偏心率。轨道方位、初始相位和星球表面是示意。按已知公转周期比加速，最快的有效周期对应 38 秒，缺少有效周期时静止。平衡温度不能当成实测表面温度。
-- **太阳系**使用 [Solar System Scope / INOVE 的贴图](https://www.solarsystemscope.com/textures/)（CC BY 4.0），采用 JPL 的[近似轨道根数](https://ssd.jpl.nasa.gov/planets/approx_pos.html)和[行星参数](https://ssd.jpl.nasa.gov/planets/phys_par.html)。可按 1800 至 2050 年的 UTC 时刻计算近似位置，地球用地月质心近似。播放时地球公转一周约需 84 秒。轨道间距压缩、半径放大，默认相位和自转速度经展示调整。精密定位请使用 [Horizons](https://ssd.jpl.nasa.gov/horizons/)。见[详细说明](public/solar/credits.txt)。
+- **系外系统的显示比例**。档案的复合参数可能来自不同论文，部分值为[估算](https://exoplanetarchive.ipac.caltech.edu/docs/pscp_calc.html)，未涵盖完整测量误差。显示轨距压缩并留出选择空间，球体放大，必要时减小偏心率。轨道方位、初始相位和星球表面是示意。按已知公转周期比加速，时间轴显示相对天数，缺少有效周期时静止。平衡温度不能当成实测表面温度。
+- **太阳系**使用 [Solar System Scope / INOVE 的贴图](https://www.solarsystemscope.com/textures/)（CC BY 4.0），采用 JPL 的[近似轨道根数](https://ssd.jpl.nasa.gov/planets/approx_pos.html)和[行星参数](https://ssd.jpl.nasa.gov/planets/phys_par.html)。可按 1800 至 2050 年的 UTC 时刻计算近似位置，地球用地月质心近似。默认定位至当前 UTC 时刻，每秒模拟 1 天。三维场景压缩轨道间距、放大半径，自转速度和相对演示模式的起始相位经展示调整。精密定位请使用 [Horizons](https://ssd.jpl.nasa.gov/horizons/)。见[详细说明](public/solar/credits.txt)。
 - **结构模型**中聚变核心和卫星为概念示意，锂-7 原子用轨道环表现电子层。环形路径仅作教学图示。
 - 本地 [MediaPipe 资源](public/vision/NOTICE.txt) 与 npm 包 0.10.32 配套。字体、图标及 Three.js 的许可文本在 [public/licenses](public/licenses/)。
 
@@ -174,7 +196,10 @@ npm run dev
 | `src/sky.js`、`src/sky-data.js`、`src/sky-scene.js`、`src/sky-directory.js`、`src/constellation-names.js` | 星座相机、三维星空、恒星信息、行星系统匹配与目录检索 |
 | `src/exo-data.js`、`src/exo-atlas.js`、`src/explorer.js` | 系外行星加载、空间投影、目录检索与导航 |
 | `src/exo-scene.js`、`src/exo-facts.js` | 系外系统轨道、程序化材质、天体数据和参考文献 |
-| `src/solar.js`、`src/ephemeris.js` | 太阳系材质、公转和按日期定位 |
+| `src/solar.js`、`src/solar-effects.js`、`src/ephemeris.js`、`src/satellites.js`、`src/timeline.js` | 太阳系材质、卫星、公转和时间控制 |
+| `src/lab.js`、`src/lab-data.js`、`src/tours.js`、`src/tour-routes.js` | 行星分析和自动导览 |
+| `src/catalog-dialog.js`、`src/catalog-store.js` | 系外行星星表检查、安装和恢复 |
+| `src/science-models.js`、`src/science-model-vehicles.js` | 天体内部结构和可拆探测设备 |
 | `src/models.js`、`src/model-lighting.js`、`src/parts.js`、`src/local-model.js` | 可拆模型、部件说明和本地 GLB 校验与加载 |
 | `tests/` | 手势、星表一致性、导航、行星、模型与资源释放测试 |
 

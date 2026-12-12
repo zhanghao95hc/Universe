@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 64">
+  <defs>
+    <radialGradient id="sea" cx=".3" cy=".25" r=".8">
+      <stop stop-color="#a5eeff"/><stop offset=".32" stop-color="#267dc8"/>
+      <stop offset=".8" stop-color="#09366f"/><stop offset="1" stop-color="#081538"/>
+    </radialGradient>
+    <radialGradient id="mantle">
+      <stop stop-color="#fff"/><stop offset=".21" stop-color="#fff694"/>
+      <stop offset=".28" stop-color="#fdc737"/><stop offset=".63" stop-color="#ff681a"/>
+      <stop offset=".64" stop-color="#93210a"/><stop offset=".95" stop-color="#f45a16"/>
+      <stop offset="1" stop-color="#5f301c"/>
+    </radialGradient>
+    <clipPath id="face"><circle cx="52" cy="32" r="26"/></clipPath>
+  </defs>
+  <path d="M11 43 94 15M9 29 95 32" stroke="#3ba3cb" stroke-width=".45" opacity=".65"/>
+  <circle cx="52" cy="32" r="30" stroke="#0c6887" fill="none" stroke-width=".6" stroke-dasharray="31 4 4 2 1 8"/>
+  <circle cx="52" cy="32" r="26" fill="url(#sea)" stroke="#90e2ff"/>
+  <g clip-path="url(#face)">
+    <path d="m26 22 7-7 5-7 11-1 8 6-4 6-11 1-5 6 5 3-4 4-8-3zm12 13 5-6 10 5 3 6-6 5-6 9-2-10z" fill="#69b9a4"/>
+    <path d="M29 16q27-12 40 1M19 37Q36 22 65 24M31 53q9-9 26-9" fill="none" stroke="#f4faff" stroke-dasharray="4 2 7 4" opacity=".72" stroke-width="2"/>
+    <ellipse cx="55" cy="32" rx="16" ry="26" fill="url(#mantle)" transform="rotate(25 55 32)" stroke="#ffd895" stroke-width=".7"/>
+    <path d="M66 8 55 32l-11 24q23 8 34-17T66 8" fill="url(#mantle)" stroke="#fdad61" stroke-width=".8"/>
+    <circle cx="56" cy="32" r="6" fill="#fff08b" stroke="#ffad15" stroke-width="2"/>
+  </g>
+  <path d="M55 32h26l9-8h8M66 47h25" fill="none" stroke="#fcc193" stroke-width=".8"/>
+  <circle cx="92" cy="47" r="1.4" fill="#95dfff"/>
+</svg>

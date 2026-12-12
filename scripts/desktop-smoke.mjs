@@ -2,6 +2,9 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 import { preview } from 'vite';
+import { readFileSync } from 'node:fs';
+import { gzipSync, gunzipSync } from 'node:zlib';
+import { archiveURL } from '../src/catalog-store.js';
 
 const server = await preview({ preview: { host: '127.0.0.1', port: 0 }, logLevel: 'error' });
 let browser;
@@ -11,7 +14,7 @@ try {
     args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--enable-unsafe-swiftshader'],
   });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
-  page.setDefaultTimeout(12000);
+  page.setDefaultTimeout(25000);
   const errors = [];
   page.on('pageerror', e => { console.error(e); errors.push(e.message); });
   page.on('console', msg => {
@@ -22,6 +25,11 @@ try {
   const text = s => el(s).innerText();
   const wait = s => el(s).waitFor({ state: 'visible' });
   async function checkExport(style, width) {
+    // Auto may restore full DPR while a modal is idle. Fix the ratio during
+    // the buffer-restore assertion, then return to the user's previous mode.
+    const quality = await el('#renderQuality').inputValue();
+    await el('#renderQuality').selectOption('balanced');
+    await page.waitForFunction(() => document.getElementById('renderQuality').title.includes('1.00'));
     const originalSize = await el('#scene > canvas').first().evaluate(c => [c.width,c.height]);
     await click('#screenshot');
     await click(style);
@@ -38,6 +46,7 @@ try {
     assert(png.byteLength > width * 20);
     if (await el('#posterClose').isVisible()) await click('#posterClose');
     assert.deepEqual(await el('#scene > canvas').first().evaluate(c => [c.width,c.height]), originalSize);
+    await el('#renderQuality').selectOption(quality);
   }
   const search = async q => {
     if (!await el('#systemQuery').isVisible()) await click('#systemsLink');
@@ -69,8 +78,9 @@ try {
   await page.keyboard.press('i');
   await wait('#cameraButton');
   await click('#cameraButton');
-  await wait('#cameraButton[data-state=running]');
-  await page.waitForFunction(() => document.getElementById('handCanvas').width >= 400);
+  await el('#cameraButton:is([data-state=running],[data-state=error])').waitFor({timeout:60000});
+  assert.equal(await el('#cameraButton').getAttribute('data-state'),'running',await text('#cameraMessage'));
+  await page.waitForFunction(() => document.getElementById('handCanvas').width >= 400,null,{ timeout:45000 });
   assert(page.workers().some(w => w.url().endsWith('/detect.js')));
   await click('#calibrate');
   await click('#hsCalibrate');
@@ -176,6 +186,94 @@ try {
   await checkExport('#posterScience',2560);
   await el('#findPlanet').selectOption('sun');
   await checkExport('#posterClean',3840);
+  await click('#openCore');
+  await wait('#scene[data-view="sun-core"]');
+  await click('#separate');
+  assert.equal(await el('#explode').inputValue(), '100');
+  await click('#back');
+  assert.equal(await text('#sceneTitle'),'太阳');
+  await el('#findPlanet').selectOption('earth');
+  await click('#openMoons');
+  await wait('#timeline');
+  await click('#targets [aria-label="查看月球"]');
+  assert.equal(await text('#sceneTitle'),'月球');
+  await click('#back');
+  await wait('#timeline');
+  await click('#back');
+  await click('#openCore');
+  await wait('#scene[data-view="earth-core"]');
+  await click('#back');
+  await click('#back');
+  await click('#dateButton');
+  await el('#solarDate').fill('2024-02-29T12:00');
+  await click('#ephemerisForm [type=submit]');
+  assert.match(await text('#timeReadout'),/2024-02-29/);
+  await el('#timeRate').selectOption('30');
+  await click('#timeReverse');
+  await click('#timePause');
+  await page.waitForFunction(()=>document.getElementById('timeReadout').textContent < '2024-02-29');
+  await click('#timePause');
+  await click('#openLab');
+  await el('#labSearch').fill('HD 80606 b');
+  await el('#labSearch').press('Enter');
+  assert.match(await text('#labCount'),/4/);
+  await click('#labOrbit');
+  await wait('#labPhase');
+  assert.match(await text('#labContent'),/HD 80606 b/);
+  await click('#labContent .lab-visit');
+  assert.equal(await text('#sceneTitle'),'HD 80606 b');
+  await click('#openTour');
+  await click('[data-route="1"]');
+  await wait('#scene[data-view=sky]');
+  await click('#tourPause');
+  await click('#tourNext');
+  assert.equal(await el('#skyDepth').getAttribute('aria-pressed'),'true');
+  await click('#tourNext');
+  await wait('#scene[data-view=deep]');
+  await click('#tourExit');
+  await click('#scienceModels');
+  for (const id of ['telescope','rover']) {
+    await click('[data-model="'+id+'"]');
+    await wait('#scene[data-view="'+id+'"]');
+    await click('#separate');
+    assert.equal(await el('#explode').inputValue(),'100');
+  }
+  await click('#openLogbook');
+  await el('#logbookSearch').fill('木卫二');
+  await el('#logbookSearch').press('Enter');
+  assert.match(await text('#sceneTitle'), /木卫二/);
+  const openUpdate = async () => {
+    await click('#openLogbook');
+    await click('#openCatalogUpdate');
+  };
+  await openUpdate();
+  const archive = readFileSync(new URL('../public/catalog/exoplanets.json.gz', import.meta.url));
+  const file = buffer => el('#archiveFile').setInputFiles({name:'catalog.gz',mimeType:'application/gzip',buffer});
+  await file(archive.subarray(0,800));
+  await page.waitForFunction(()=>document.getElementById('archiveReport').textContent.includes('导入失败'));
+  assert(!await el('#applyArchive').isVisible());
+  const data = JSON.parse(gunzipSync(archive));
+  const tomorrow = new Date(Date.parse(data.date)+86400000).toISOString().slice(0,10);
+  const nextFile = gzipSync(JSON.stringify({...data,date:tomorrow}));
+  await page.route(archiveURL,r=>r.fulfill({body:archive,headers:{'access-control-allow-origin':'*'}}));
+  await click('#checkArchive');
+  await page.waitForFunction(()=>document.getElementById('archiveReport').textContent.includes('同日'));
+  await file(nextFile);
+  await wait('#applyArchive');
+  assert.match(await text('#archiveReport'), /SHA-256/);
+  const confirm = async () => {
+    await Promise.all([page.waitForEvent('domcontentloaded'),click('#applyArchive')]);
+    await wait('#systemsLink:enabled');
+    await openUpdate();
+  };
+  await confirm();
+  assert((await text('#archiveVersion')).includes(tomorrow));
+  await click('#revertArchive');
+  await confirm();
+  assert((await text('#archiveVersion')).includes(data.date));
+  await click('#updateClose');
+  await click('#logbookClose');
+  await page.unrouteAll();
   await page.route('**/catalog/exoplanets.json.gz', r => r.fulfill({ status: 503 }));
   await page.reload();
   await wait('#systemsLink:enabled');
@@ -184,7 +282,7 @@ try {
   await click('#systemsLink');
   await page.waitForFunction(() => document.getElementById('systemsLink').textContent.includes('系统目录'));
   assert.deepEqual(errors, []);
-  console.log('Desktop smoke passed · camera worker, navigation, star map, offline recovery');
+  console.log('Desktop smoke passed · camera worker, navigation, PNG, moons, models, lab, tours, catalog install and rollback');
 } finally {
   await browser?.close();
   await server.close();

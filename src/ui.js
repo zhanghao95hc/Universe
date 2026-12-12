@@ -81,7 +81,26 @@ const models = [
   ['reactor', '聚变核心', 'FUSION CORE'],
   ['satellite', '轨道卫星', 'SATELLITE'],
   ['atom', '原子结构', 'LITHIUM-7'],
+  ['earth-core', '地球内部', 'EARTH'],
+  ['sun-core', '太阳内部', 'SUN'],
+  ['telescope', '空间望远镜', 'TELESCOPE'],
+  ['rover', '火星车', 'MARS ROVER'],
 ];
+function setupModelLibrary() {
+  const buttons = [$('classicModels'), $('scienceModels')];
+  const cards = [...document.querySelectorAll('.library .model')];
+  function show(page) {
+    buttons.forEach((button, i) => button.setAttribute('aria-pressed', String(page === i)));
+    cards.forEach((card, i) => card.hidden = Math.floor(i / 4) !== page);
+  }
+  buttons.forEach((button, i) => button.onclick = () => show(i));
+  const sync = new MutationObserver(() => {
+    const index = cards.findIndex(card => card.getAttribute('aria-pressed') === 'true');
+    if (index >= 0) show(Math.floor(index / 4));
+  });
+  for (const card of cards) sync.observe(card, { attributeFilter: ['aria-pressed'] });
+  show(0);
+}
 const gestures = [
   ['open', '张开手掌', '移动手掌旋转视角', '旋转'],
   ['point', '食指指向', '停留 1.5 秒进入系统', '选择'],
@@ -220,7 +239,10 @@ export function mountUI() {
  <aside class="right">
   <section class="panel library"><div class="panel-head"><h2>模型选择</h2><button id="importModel">${icon('upload')}导入 GLB</button></div>
    <input id="modelFile" type="file" accept=".glb,model/gltf-binary" hidden>
-   <div class="models">${models.map(([id, cn, en]) => `<button class="model" data-model="${id}"><i class="model-art" aria-hidden="true"></i><span><b>${cn}</b><small>${en}</small></span>${icon('check')}</button>`).join('')}</div>
+   <div class="model-pages" role="group" aria-label="模型分类">
+    <button id="classicModels">基础模型</button><button id="scienceModels">科教模型</button>
+   </div>
+   <div class="models">${models.map(([id, cn, en], index) => `<button class="model" data-model="${id}" ${index >= 4 ? 'hidden' : ''}><i class="model-art" aria-hidden="true"></i><span><b>${cn}</b><small>${en}</small></span>${icon('check')}</button>`).join('')}</div>
   </section>
   <section class="panel controls">${heading('显示控制')}
    <div class="control-body">
@@ -242,6 +264,7 @@ export function mountUI() {
 <footer><div>${icon('mouse')}拖动旋转<span>·</span>滚轮缩放<span>·</span>右键平移</div><button id="sources">${icon('database')}数据与素材来源 ${icon('external-link')}</button></footer>
 <dialog id="details"><div class="dialog-head"><h2 id="dialogTitle"></h2>${tool('close', 'x', '关闭')}</div><div id="dialogBody"></div></dialog>`;
   drawIcons();
+  setupModelLibrary();
   for (const button of document.querySelectorAll('.mobile-tabs button')) {
     button.onclick = () => {
       document.querySelector('main').dataset.pane = button.dataset.pane;
@@ -268,7 +291,9 @@ export function mountUI() {
   <p>星座的天区系统按天球边界归类。天区中投影相邻的系统，在三维空间中可能相距遥远。缺少距离的目标只在方向图层和目录展示。</p>
   <h3>单手控制</h3><p>手掌朝向镜头，整只手放入取景框。尽量保持光线均匀。握拳平移、张掌旋转。缩放时伸直食指和小指，收起中指和无名指，拇指自然放松。伸出食指和中指保持 0.7 秒复位。单手校准可调整指针范围、灵敏度、缩放启动距离和停留时间。</p>
   <h3>星绘与导出</h3><p>在星座的地球视角切换「星绘」，图案为原创艺术示意。相机按钮可以导出纯净画面、科学标注或探索海报，最高 3840 × 2160。图片只包含三维场景和选定的题注。</p>
-  <h3>日期与模型</h3><p>在太阳系全景选择「行星位置」，可按 UTC 日期计算近似位置。「导入 GLB」支持内嵌资源的本地模型。切换模型后如需再次查看，请重新选择文件。</p>
+  <h3>时间与卫星</h3><p>太阳系默认按当前 UTC 时刻近似定位，可通过「行星位置」更改。右侧选择速度、正向或反向，再按播放。进入行星特写后，选择「卫星轨道」并指向卫星即可查看资料。系外行星仅按相对时间演示。</p>
+  <h3>科教工具</h3><p>「行星对比」可同时查看 2 至 5 颗行星，切换「轨道分析」可拖动公转进度。顶栏「科普导览」有三条可暂停的路线。在地球或太阳特写里点「内部结构」进入分层模型。「导入 GLB」仅支持内嵌资源的本地模型，切换模型后需重新选择文件。</p>
+  <p>需要更新系外行星目录时，打开「搜索与收藏」中的「星表更新」。可主动检查 GitHub 上的快照，也可导入本地文件。安装前请核对日期和校验值。</p>
   <h3>鼠标与键盘</h3><p>左键拖动旋转，右键拖动平移，滚轮缩放。触屏可单指旋转、双指缩放或平移。</p>
   <p>方向键旋转，＋ / − 缩放，R 复位，F 全屏，Esc 退出全屏或返回上一级。相机图标仅保存三维画面。</p>`,
     );
@@ -283,7 +308,7 @@ export function mountUI() {
   <h3>深空天体</h3><p>位置与编号改编自 OpenNGC © Mattia Verga（CC BY-SA 4.0）。距离与亮度参考 NASA 哈勃梅西耶目录及摄影指南表 4。近景由程序生成，颜色和内部结构为示意。<a href="/catalog/deep-space.txt" target="_blank" rel="noopener">逐项来源与许可说明</a></p>
   <h3>系外行星</h3><p>宿主和已确认行星取自 <a href="https://doi.org/10.26133/NEA13" target="_blank" rel="noopener">NASA Exoplanet Archive · PSCompPars</a>，由加州理工学院运营。按宿主名称分组，距离缺失的记录不绘制在三维银河中。<a href="/catalog/exoplanets.txt" target="_blank" rel="noopener">数据处理与署名</a></p>
   <p>多星系统只绘制目标宿主与已归档行星。恒星颜色参考温度，行星表面和方位均为想象示意。轨距和部分偏心率经过压缩。公转按已知周期比例加速，缺少有效周期的行星静止。每个系统可查各项参数的原始出处和估算标记。</p>
-  <h3>太阳系</h3><p><a href="/solar/credits.txt" target="_blank" rel="noopener">Solar System Scope / INOVE · CC BY 4.0</a> 提供表面贴图，轨道参数参考 NASA/JPL。轨道距离经压缩，星体放大，初始相位用于展示，无法据此推算天空中的实时位置。</p>
+  <h3>太阳系</h3><p><a href="/solar/credits.txt" target="_blank" rel="noopener">Solar System Scope / INOVE · CC BY 4.0</a> 提供表面贴图。轨道参数参考 NASA/JPL。三维轨道距离经压缩，星体放大。<a href="/solar/satellites.txt" target="_blank" rel="noopener">21 颗天然卫星</a>使用简化轨道。<a href="/catalog/science-models.txt" target="_blank" rel="noopener">天体内部与探测器模型</a>用于教学示意。</p>
   <h3>手势与其他模型</h3><p><a href="/vision/NOTICE.txt" target="_blank" rel="noopener">Google MediaPipe</a> 在设备本地识别单手。聚变核心和卫星是概念模型，锂原子中的电子轨道为教学示意。手掌全息图、模型封面与背景星云为 AI 绘制的示意美术，不代表观测数据。</p>`,
     );
 }

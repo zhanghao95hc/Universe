@@ -4,7 +4,7 @@ import { copyFile, readFile, writeFile } from 'node:fs/promises';
 
 const root = new URL('../', import.meta.url);
 const { version } = JSON.parse(await readFile(new URL('package.json', root), 'utf8'));
-const output = new URL('release/', root);
+const output = new URL('release/v' + version + '/', root);
 const names = ['Windows-x64-Setup.exe', 'Windows-x64.zip', 'macOS-arm64.zip', 'macOS-x64.zip'];
 const lines = [];
 for (const suffix of names) {

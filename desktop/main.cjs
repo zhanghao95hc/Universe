@@ -33,7 +33,7 @@ const security = {
     "script-src 'self' 'wasm-unsafe-eval'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' blob: data:",
-    "connect-src 'self' blob: data:",
+    "connect-src 'self' blob: data: https://raw.githubusercontent.com/zhanghao95hc/Universe/main/public/catalog/exoplanets.json.gz",
     "font-src 'self'",
     "media-src 'self' blob:",
     "base-uri 'none'",

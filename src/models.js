@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { finishMaterial, halo } from './model-lighting.js';
+import { scienceModels } from './science-models.js';
 
 const TAU = 2 * Math.PI;
 const ring = (r, width, y = 0) =>
@@ -466,9 +467,9 @@ function buildAtom(add, glow) {
   });
 }
 
-const builders = { reactor: buildReactor, satellite: buildSatellite, atom: buildAtom };
+const builders = { reactor: buildReactor, satellite: buildSatellite, atom: buildAtom, ...scienceModels };
 
-export function createModel(id) {
+export function createModel(id, invalidate) {
   if (!Object.hasOwn(builders, id)) throw new RangeError('未知模型 ' + id);
   const group = new T.Group(),
     parts = [];
@@ -490,7 +491,7 @@ export function createModel(id) {
       geometry.forEach((g) => g.dispose());
       geometry = merged;
     }
-    const material = finishMaterial(finishes[finish]);
+    const material = finishMaterial(typeof finish === 'string' ? finishes[finish] : finish);
     const mesh = new T.Mesh(geometry, material);
     mesh.name = name;
     movements.set(mesh, { delta: new T.Vector3(...delta), emissive: material.emissive.clone() });
@@ -498,7 +499,7 @@ export function createModel(id) {
     group.add(mesh);
     return mesh;
   }
-  builders[id](add, glow);
+  const release = builders[id](add, glow, invalidate);
   if (id === 'satellite') group.rotation.set(-0.08, -0.09, -0.34);
   function explode(fraction) {
     const amount = T.MathUtils.clamp(fraction, 0, 1);
@@ -519,6 +520,7 @@ export function createModel(id) {
     for (const mesh of effects) mesh.visible = !enabled;
   }
   function dispose() {
+    release?.();
     group.removeFromParent();
     for (const mesh of [...parts, ...effects]) {
       mesh.geometry.dispose();

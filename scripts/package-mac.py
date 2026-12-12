@@ -269,7 +269,8 @@ def main():
     version = json.loads((APP / "package.json").read_text(encoding="utf8"))["version"]
     check((APP / "dist/index.html").exists(), "Run npm run desktop:prepare first")
     CACHE.mkdir(exist_ok=True, parents=True)
-    OUTPUT.mkdir(exist_ok=True)
+    output = OUTPUT / ("v" + version)
+    output.mkdir(exist_ok=True, parents=True)
     tool = signing_tool(args.rcodesign)
     for arch in [args.arch] if args.arch else ELECTRON:
         runtime = BUILD / "runtime" / f"electron-v{VERSION}-darwin-{arch}.zip"
@@ -291,7 +292,7 @@ def main():
             archive = Path(tmp) / name
             make_zip(archive, app, links, executables)
             verify(archive, arch, links, executables)
-            archive.replace(OUTPUT / name)
+            archive.replace(output / name)
         print(f"Verified {name}: {len(links)} symlinks, {len(executables)} ad-hoc signatures", flush=True)
 
 

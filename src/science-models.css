@@ -1,0 +1,40 @@
+.library .model-pages {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 0 9px;
+  gap: 4px;
+  background: linear-gradient(180deg, #05121d80, #04131f);
+}
+.model-pages button {
+  height: 30px;
+  font-size: 12px;
+  color: #9ebccd;
+  border-bottom: 1px solid #20546b;
+}
+.model-pages button[aria-pressed='true'] {
+  color: #91fbff;
+  border-color: #40deef;
+  background: linear-gradient(transparent, #08738749);
+  text-shadow: 0 0 9px #69edf55c;
+}
+.model-pages button:hover { color: white; }
+.library .model {
+  min-height: clamp(46px, calc(7.9vh - 7.5px), 96px);
+}
+.library .model:nth-child(n+5) .model-art {
+  background: center / contain no-repeat;
+  mask-image: none;
+  width: 46%;
+}
+.library .model[data-model=earth-core] .model-art { background-image: url('/assets/earth-core.svg'); }
+.library .model[data-model=sun-core] .model-art { background-image: url('/assets/sun-core.svg'); }
+.library .model[data-model=telescope] .model-art { background-image: url('/assets/telescope.svg'); }
+.library .model[data-model=rover] .model-art { background-image: url('/assets/rover.svg'); }
+@media (min-width: 1051px) and (max-height: 799px) {
+  .library .model { min-height: clamp(39px,calc(7.6vh - 7.5px),59px); }
+  .model-pages button { height: 26px; }
+}
+@media (min-width: 1051px) and (max-height: 701px) {
+  .library .model { min-height: clamp(36px,calc(7.3vh - 7px),43px); }
+  .library .model small { margin-top: 1px; }
+}

@@ -1,7 +1,9 @@
 import * as THREE from 'three';
-import { elementsAt, julianCenturies } from './ephemeris.js';
+import { elementsAt, julianCenturies, DAY_MS, START_UTC, END_UTC, J2000_UTC } from './ephemeris.js';
 import { turbulence } from './galaxy-detail.js';
 import { makeProminences, makeEarthLayers, makeRings } from './solar-effects.js';
+import { createSatellites } from './satellites.js';
+export { satellites as moonIndex } from './satellites.js';
 
 const TAU = 2 * Math.PI;
 const RAD = Math.PI / 180;
@@ -166,7 +168,7 @@ function makeOrbit(body) {
   );
   line.name = body.id + '-orbit';
   line.raycast = () => {};
-  function configure(elements) {
+  function configure(elements, rebuild = true) {
     const { inc, node, peri, phase } = elements;
     e = elements.e;
     initialMean = (phase - peri) * RAD;
@@ -176,6 +178,7 @@ function makeOrbit(body) {
       .makeRotationY(node * RAD)
       .multiply(new THREE.Matrix4().makeRotationX(inc * RAD))
       .multiply(new THREE.Matrix4().makeRotationY((peri - node) * RAD));
+    if (!rebuild) return;
     const points = Array.from({ length: 256 }, (_, i) =>
       atEccentricAnomaly((i / 256) * TAU, new THREE.Vector3()),
     );
@@ -429,7 +432,9 @@ function createMaps(onChange) {
   return { load, dispose };
 }
 
-export const solarIndex = definitions.map(({ id, name, kind }) => ({ id, name, kind }));
+export const solarIndex = definitions.map(({ id, name, kind, au, e, periodYears, radiusKm }) => ({
+  id, name, kind, au, e, periodYears, radiusKm,
+}));
 export function createSolarSystem({ onChange } = {}) {
   const group = new THREE.Group();
   group.name = 'solar-system';
@@ -514,42 +519,78 @@ export function createSolarSystem({ onChange } = {}) {
     return { ...def, mesh, path };
   });
 
-  let elapsed = 0;
+  const companions = createSatellites(group, bodies, structure);
+  let days = 0, epoch = null, frozen = null, atBoundary = false;
+  let lastGeometry = 0;
+  const getDate = () => epoch === null ? null : new Date(epoch);
+  const moonTime = () => epoch === null ? days : (epoch - J2000_UTC) / DAY_MS;
+  function movePlanets(rebuild = false) {
+    const centuries = epoch === null ? null : julianCenturies(getDate());
+    // The osculating path changes slowly. Regenerate line vertices at most
+    // every quarter year, while solving the position at every drawn epoch.
+    const redraw = rebuild || (epoch !== null && Math.abs(epoch - lastGeometry) >= 90 * DAY_MS);
+    if (redraw) lastGeometry = epoch;
+    for (const [index, body] of bodies.entries()) {
+      if (!body.path || body === frozen) continue;
+      if (centuries !== null || rebuild) {
+        Object.assign(body, elementsAt(body.id, centuries ?? 0));
+        if (centuries === null) body.phase = definitions[index].phase;
+        body.path.configure(body, redraw);
+      }
+      body.path.positionAt(centuries === null ? days / 365.25 : 0, body.mesh.position);
+    }
+  }
   function setDate(date) {
     if (disposed) return;
-    const centuries = date === null ? null : julianCenturies(date);
-    elapsed = 0;
-    for (const [index, body] of bodies.entries()) {
-      body.mesh.rotation.y = body.id === 'earth' ? -1.6 : 0.28;
-      if (!body.path) continue;
-      Object.assign(body, elementsAt(body.id, centuries ?? 0));
-      if (centuries === null) body.phase = definitions[index].phase;
-      body.path.configure(body);
-      body.path.positionAt(0, body.mesh.position);
-    }
+    if (date !== null) julianCenturies(date);
+    epoch = date === null ? null : date.getTime();
+    days = 0;
+    atBoundary = false;
+    for (const body of bodies) body.mesh.rotation.y = body.id === 'earth' ? -1.6 : 0.28;
+    movePlanets(true);
+    companions.update(moonTime(), true, false);
     onChange?.();
   }
+  function focusMoons(focus) {
+    if (disposed) return;
+    const next = focus?.parentId ? bodies.find((b) => b.id === focus.parentId) : focus;
+    if (frozen && frozen !== next) {
+      frozen = null;
+      movePlanets(true);
+    }
+    frozen = next || null;
+    companions.setFocus(focus);
+    companions.update(moonTime(), true, false);
+  }
+  companions.update(0, false, false);
   // Atmospheric effects have a visual clock independent of the orbital epoch.
   function animate(time) {
     if (disposed || !Number.isFinite(time)) return;
     phase.value = time;
     cloudDrift.value = (time * .0012) % 1;
   }
-  function update({ delta = 0, playing = false, orbitsVisible = true, wireframe = false } = {}) {
+  function update({ delta = 0, playing = false, orbitsVisible = true, wireframe = false, rate = 365.25 / SECONDS_PER_YEAR } = {}) {
     if (disposed) return;
-    const step = playing ? delta : 0;
-    elapsed += step;
+    const step = playing && Number.isFinite(rate) && Number.isFinite(delta) && delta > 0 ? delta * rate : 0;
+    if (step) {
+      if (epoch !== null) {
+        const requested = epoch + step * DAY_MS;
+        epoch = THREE.MathUtils.clamp(requested, START_UTC, END_UTC);
+        atBoundary = epoch <= START_UTC || epoch >= END_UTC;
+      } else days += step;
+      if (!frozen) movePlanets();
+    }
     group.getWorldPosition(sunCenter);
+    // Axial rotation is a visual cue, independent of the Keplerian period.
+    const spin = step ? delta * THREE.MathUtils.clamp(rate * SECONDS_PER_YEAR / 365.25, -3, 3) : 0;
     for (const body of bodies) {
       const { mesh, path } = body;
-      if (path) {
-        path.line.visible = orbitsVisible;
-        if (step) path.positionAt(elapsed / SECONDS_PER_YEAR, mesh.position);
-      }
-      mesh.rotation.y += step * body.spin;
+      if (path) path.line.visible = !frozen && orbitsVisible;
+      mesh.rotation.y += spin * body.spin;
       mesh.material.wireframe = wireframe;
       if (body.id === 'saturn') mesh.children[0].material.wireframe = wireframe;
     }
+    if (frozen || step) companions.update(moonTime(), orbitsVisible, wireframe);
     for (const effect of overlays) effect.visible = !wireframe;
   }
   function dispose() {
@@ -566,5 +607,13 @@ export function createSolarSystem({ onChange } = {}) {
     group.removeFromParent();
     group.clear();
   }
-  return { group, bodies, update, animate, setDate, dispose };
+  return {
+    group, bodies, update, animate, setDate, getDate, dispose,
+    getDays: () => days,
+    get atBoundary() { return atBoundary; },
+    get showingMoons() { return !!frozen; },
+    moons: companions.moons,
+    satellites: companions.satellites,
+    focusMoons,
+  };
 }

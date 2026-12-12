@@ -12,6 +12,7 @@ const modes = {
   reactor: '聚变核心',
   satellite: '轨道卫星',
   atom: '锂原子',
+  'earth-core': '地球内部', 'sun-core':'太阳内部', telescope:'空间望远镜', rover:'火星车',
 };
 const rowDetail = (row) => {
   if (typeof row.detail === 'function') return row.detail();
@@ -368,6 +369,7 @@ export function createLogbook({ snapshot, restore, navigate, notify }) {
     }
   };
   return {
+    dialog,
     setAtlas: (data) => update('atlas', data),
     setDeep: (data) => update('deep', data),
     visit: book.visit,

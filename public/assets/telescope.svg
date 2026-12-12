@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 64">
+  <defs>
+    <linearGradient id="mirror" x2=".7" y2="1">
+      <stop stop-color="#fff9ae"/><stop offset=".47" stop-color="#ffcf58"/>
+      <stop offset="1" stop-color="#b65b13"/>
+    </linearGradient>
+    <linearGradient id="foil">
+      <stop stop-color="#8494ba"/><stop offset=".32" stop-color="#bfd8f2"/>
+      <stop offset=".49" stop-color="#7687ab"/><stop offset=".5" stop-color="#afd8fa"/>
+      <stop offset=".71" stop-color="#53688a"/><stop offset="1" stop-color="#b6deed"/>
+    </linearGradient>
+    <path id="tile" d="m0-5.6 4.85 2.8v5.6L0 5.6l-4.85-2.8v-5.6Z" fill="url(#mirror)" stroke="#4d2c11" stroke-width=".5"/>
+    <path id="membrane" d="m7 37 42-7 50 17-40 6Z" fill="url(#foil)" stroke="#38435e" stroke-width=".5"/>
+  </defs>
+  <path d="M39 41h26v18H39Z" fill="#b38449"/>
+  <use href="#membrane" y="6"/><use href="#membrane" y="4.5"/><use href="#membrane" y="3"/><use href="#membrane" y="1.5"/><use href="#membrane"/>
+  <g transform="matrix(.85 .11 -.12 .91 49 24)">
+    <use href="#tile" x="-10" y="-17"/><use href="#tile" y="-17"/><use href="#tile" x="10" y="-17"/>
+    <use href="#tile" x="-15" y="-8.5"/><use href="#tile" x="-5" y="-8.5"/><use href="#tile" x="5" y="-8.5"/><use href="#tile" x="15" y="-8.5"/>
+    <use href="#tile" x="-20"/><use href="#tile" x="-10"/><use href="#tile" x="10"/><use href="#tile" x="20"/>
+    <use href="#tile" x="-15" y="8.5"/><use href="#tile" x="-5" y="8.5"/><use href="#tile" x="5" y="8.5"/><use href="#tile" x="15" y="8.5"/>
+    <use href="#tile" x="-10" y="17"/><use href="#tile" y="17"/><use href="#tile" x="10" y="17"/>
+  </g>
+  <path d="m30 30 40 5-19-30m19 30-6 2" stroke="#233245" fill="none" stroke-width="1.8"/>
+  <path d="m30 29 40 5-19-30" stroke="#b8cadb" fill="none" stroke-width=".6"/>
+  <circle cx="70" cy="35" r="3.6" fill="#203a4d" stroke="#cceffc"/>
+</svg>

@@ -1,0 +1,41 @@
+Universe · 天然卫星与轨道时间
+
+卫星目录
+
+本地数据位于 src/satellites.js，收录 6 颗行星的 21 颗主要天然卫星。
+地球 1 颗，火星 2 颗，木星 4 颗，土星 7 颗，天王星 5 颗，海王星 2 颗。
+选取的是适合展示的部分卫星，并非各行星的全部天然卫星。
+
+NASA / JPL Solar System Dynamics，Planetary Satellite Mean Elements
+https://ssd.jpl.nasa.gov/sats/elem/
+记录的卫星代码、轨道半长轴 a、偏心率 e、近心点幅角 ω、平近点角 M、
+轨道倾角 i、升交点经度 node 和周期 P 取自上表，统一使用 2000-01-01.5
+TDB 历元。距离使用千米，角度使用度，周期使用地球日。
+月球采用 DE405/LE405 黄道参考面，火卫采用 MAR099 局部拉普拉斯平面，
+木卫采用 JUP365，土卫采用 SAT441，二者采用局部拉普拉斯平面。
+天卫采用 URA182，海卫采用 NEP098，二者采用行星赤道面。
+
+NASA / JPL Solar System Dynamics，Planetary Satellite Physical Parameters
+https://ssd.jpl.nasa.gov/sats/phys_par/
+平均半径取自上表 Mean Radius 一列，单位为千米。界面采用平均值或四舍五入
+后的近似值。数值的误差范围、原始论文和解算版本请查阅来源页面。
+
+展示与简化
+
+显示轨道按半长轴由内至外排列，为便于选择，轨距压缩，天体半径放大。
+用初始平近点角和平均周期推进，再求解开普勒方程。以母星的示意自转轴
+近似卫星局部参考面法线，月球采用黄道参考面。海卫一倾角大于 90 度，
+由此呈现逆行。跟随卫星组时母星保持在画面中的固定位置。
+轨道时间以 UTC 日期差近似 TDB 的经过时间，未拟合摄动、长期进动、
+瞬时轨道根数、自转状态、潮汐演化或精确相位。表面为程序生成示意，
+光照、地貌、颜色和小卫星的非球形外观均用于辨识。请勿用于预测掩食。
+精确星历可使用 JPL Horizons，https://ssd.jpl.nasa.gov/horizons/
+
+行星与系外系统
+
+八大行星的时刻位置使用 JPL Approximate Positions of the Planets 表 1，
+https://ssd.jpl.nasa.gov/planets/approx_pos.html
+UTC 时间选取范围为 1800 年至 2050 年，早期时标和地月质心近似见 credits.txt。
+播放速度使用每秒模拟的地球日数，1 年表示固定 365.25 日。日期到达边界时
+停止推进，不自动回绕。相对演示使用初始相位和周期关系，未关联真实观测日期。
+系外行星数据来源见 catalog/exoplanets.txt。周期缺失或只有上下限的行星不公转。

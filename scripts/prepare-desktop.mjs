@@ -27,6 +27,12 @@ for (const needed of [
   'catalog/sky-boundaries.txt',
   'licenses/Astronomy-Engine.txt',
   'catalog/deep-space.txt',
+  'catalog/science-models.txt',
+  'solar/satellites.txt',
+  'assets/earth-core.svg',
+  'assets/sun-core.svg',
+  'assets/rover.svg',
+  'assets/telescope.svg',
   'catalog/exoplanets.json.gz',
   'solar/2k_earth_daymap.jpg',
 ]) {

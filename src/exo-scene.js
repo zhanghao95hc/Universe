@@ -258,7 +258,7 @@ function displayAxes(planets) {
   return slots.map((value, i) => 1.65 + (4.42 - slack) * (i / end) + slack * value);
 }
 
-function createOrbit(index, axes, planet, periodBase) {
+function createOrbit(index, axes, planet) {
   const distance = axes[index];
   const left = index === 0 ? distance - 1.18 : 0.5 * (distance - axes[index - 1] - 0.48);
   const right = index === axes.length - 1 ? 6.39 - distance : 0.5 * (axes[index + 1] - distance - 0.48);
@@ -269,8 +269,7 @@ function createOrbit(index, axes, planet, periodBase) {
   const start = (0.09 + 0.38196601125 * index) * TAU;
   const startE = Math.atan2(Math.sqrt(1 - e * e) * Math.sin(start), e + Math.cos(start));
   const initialMean = startE - e * Math.sin(startE);
-  const speed =
-    positive(planet.period) && !planet.limits?.period ? ((TAU / 38) * periodBase) / planet.period : 0;
+  const hasPeriod = positive(planet.period) && !planet.limits?.period;
   const tilt = ((index % 3) - 1) * 0.028;
   const point = (phase, output) =>
     output.set(
@@ -290,8 +289,8 @@ function createOrbit(index, axes, planet, periodBase) {
     }),
   );
   line.raycast = () => {};
-  function place(seconds, output) {
-    const mean = initialMean + seconds * speed;
+  function place(days, output) {
+    const mean = initialMean + (hasPeriod ? TAU * (days % planet.period) / planet.period : 0);
     let angle = mean;
     for (let k = 0; k < 5; k++)
       angle -= (angle - e * Math.sin(angle) - mean) / (1 - e * Math.cos(angle));
@@ -360,7 +359,7 @@ export function createExoSystem(host) {
     mesh.rotation.z = 0.4 * (seed - 0.5);
     mesh.rotation.y = TAU * seed;
     group.add(mesh);
-    const orbit = planet ? createOrbit(order - 1, axes, planet, base) : null;
+    const orbit = planet ? createOrbit(order - 1, axes, planet) : null;
     if (orbit) {
       group.add(orbit.line);
       orbit.place(0, mesh.position);
@@ -369,19 +368,23 @@ export function createExoSystem(host) {
     }
     return { id, name, radius, mesh, planet, orbit, appearance, color: '#' + colors[1].getHexString() };
   });
+  const defaultRate = Number.isFinite(base) ? base / 38 : 0;
   let elapsed = 0,
     disposed = false;
   function animate(time) {
     if (!disposed && Number.isFinite(time)) clockPhase.value = time;
   }
-  function update({ delta = 0, playing = false, wireframe = false, orbitsVisible = true } = {}) {
+  function update({ delta = 0, playing = false, wireframe = false, orbitsVisible = true, rate = defaultRate } = {}) {
     if (disposed) return;
     group.getWorldPosition(center);
-    const step = playing && positive(delta) ? delta : 0;
+    const step = playing && positive(delta) && Number.isFinite(rate) && defaultRate ? delta * rate : 0;
     elapsed += step;
+    // The archive does not constrain surface rotation. Keep illustrative spin
+    // legible even on a short-period planet at the highest orbital speed.
+    const spin = step ? delta * Math.max(-3, Math.min(3, rate / defaultRate)) : 0;
     for (const { mesh, orbit } of bodies) {
       mesh.material.wireframe = wireframe;
-      mesh.rotation.y += step * (orbit ? 0.08 : 0.032);
+      mesh.rotation.y += spin * (orbit ? 0.08 : 0.032);
       if (orbit) {
         orbit.line.visible = orbitsVisible;
         if (step) orbit.place(elapsed, mesh.position);
@@ -400,5 +403,5 @@ export function createExoSystem(host) {
     group.removeFromParent();
     group.clear();
   }
-  return { group, bodies, update, animate, dispose };
+  return { group, bodies, update, animate, dispose, getDays: () => elapsed };
 }

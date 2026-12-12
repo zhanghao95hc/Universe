@@ -8,6 +8,7 @@ import { createStudio } from './studio.js';
 import { showHandSettings, previewGesture, dwellMs } from './hand-settings.js';
 import './hand-settings.css';
 import './console.css';
+import './science-models.css';
 import './sky.css';
 import './deep-space.css';
 import { setupWorkspace, updatePlayback } from './workspace.js';
@@ -82,10 +83,12 @@ function onView(view) {
   $('findStar').hidden = !near;
   $('explosion').hidden = !view.canExplode;
   $('separate').hidden = !view.canExplode;
-  $('orbitsRow').hidden = $('playingRow').hidden = !solar || !!focus;
+  $('orbitsRow').hidden = !solar || (!!focus && !view.moonGroup);
+  // The time strip owns the play button. Keep one backing state for both input paths.
+  $('playingRow').hidden = true;
   updatePlayback(solar && !focus ? system : null);
   $('wireframeRow').hidden = map || mode === 'deep';
-  $('labelsRow').hidden = isModel || !!focus || mode === 'deep';
+  $('labelsRow').hidden = isModel || (!!focus && !view.moonGroup) || mode === 'deep';
   select($('overview'), mode === 'overview');
   select($('catalog'), near);
   select($('constellations'), sky);
@@ -121,7 +124,8 @@ function onView(view) {
   if (view.fromDirectory) crumbs.push(['directory', '系统目录']);
   if (mode === 'deep') crumbs.push(['deep', $('sceneTitle').textContent]);
   if (solar) crumbs.push(['solar', view.systemName]);
-  if (focus) crumbs.push(['detail', system ? focus.planet?.letter || '恒星' : focus.name]);
+  if (view.moonParent) crumbs.push(['moons',view.moonParent.name+'卫星轨道']);
+  if (focus) crumbs.push(['detail', system ? focus.planet?.letter || '恒星' : focus.name + (view.moonGroup ? '卫星轨道' : '')]);
   $('trail').replaceChildren();
   for (const [index, [id, label]] of crumbs.entries()) {
     if (index) {
@@ -133,7 +137,9 @@ function onView(view) {
     item.textContent = label;
     item.onclick = () => {
       if (item.tagName !== 'BUTTON') return;
-      if (id === mode) studio.back();
+      if (id === 'moons') studio.back();
+      else if (id === 'solar') studio.activate('systemView');
+      else if (id === mode) studio.back();
       else if (mode === 'deep' && id === returnTo) studio.back();
       else if (id === 'directory') studio.backToMap(true);
       else if (solar && id === returnTo) studio.backToMap();
@@ -395,7 +401,7 @@ $('solarLink').onclick = () => studio.activate('solar');
 $('back').onclick = () => studio.back();
 $('separate').onclick = toggleExplosion;
 $('findStar').onchange = $('findPlanet').onchange = (e) =>
-  e.target.value ? studio.activate(e.target.value) : studio.back();
+  e.target.value ? studio.activate(e.target.value) : current.mode==='solar' ? studio.activate('systemView') : studio.back();
 $('explode').oninput = () => {
   updateSlider();
   studio.explode();

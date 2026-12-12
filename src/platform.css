@@ -1,0 +1,78 @@
+@media (min-width:1051px) {
+  .right .controls:has(#timeline:not([hidden])) .toggle { min-height:clamp(24px,3.3vh,40px); }
+  .right .controls:has(#timeline:not([hidden])) .control-body { gap:3px; padding-block:8px; }
+  .right .controls:has(#timeline:not([hidden])) #timeline { padding:6px; gap:5px; margin-top:2px; }
+  .right .controls:has(#timeline:not([hidden])) #reset { height:clamp(30px,4vh,40px); }
+  #scene:has(#tourBar:not([hidden])) #tourBar {pointer-events:auto;}
+}
+#openTour {
+  display:inline-flex; align-items:center; gap:7px; height:34px; padding:0 12px;
+  border:1px solid #805730; border-radius:5px; font-size:13px;
+  background:linear-gradient(100deg,#342310,#160f0b); color:#ffd795; white-space:nowrap;
+}
+#openTour svg {width:16px;}
+#openTour:hover { border-color:#ffbf6a; }
+#tourMenu, #catalogDialog {
+  width:min(535px,88vw); padding:25px; color:#defaff; border:1px solid #346981;
+  background:radial-gradient(ellipse at top left,#0c2a3c,#051421 62%);
+  box-shadow:0 18px 80px #000b; border-radius:10px;
+}
+:is(#tourMenu,#catalogDialog) > div, #tourBar div {display:flex; align-items:center; gap:10px;}
+:is(#tourMenu,#catalogDialog) > div:first-child {justify-content:space-between;}
+:is(#tourMenu,#catalogDialog) h2 {font-size:23px; margin:13px 0;}
+:is(#tourMenu,#catalogDialog) p,#tourBar p {font-size:13px; line-height:1.65; color:#b3cfdf;}
+:is(#tourMenu,#catalogDialog) p {margin:10px 0 18px;}
+:is(#tourMenu,#catalogDialog,#tourBar) small {font:12px var(--mono); color:#ffc682;}
+:is(#tourMenu,#catalogDialog,#tourBar) button {
+  height:32px; font-size:13px; line-height:1.3; color:#beecf9; background:#0b2435;
+  padding:0 12px; border:1px solid #24556c; border-radius:4px;
+}
+#tourMenu button[data-route] {
+  width:100%; height:auto; display:grid; gap:18px; grid-template-columns:auto 1fr auto;
+  align-items:center; text-align:left; padding:17px; margin-top:10px;
+  background:linear-gradient(105deg,#0a2b40,#071624);
+}
+#tourMenu button strong {font:21px var(--mono); color:#43f3ff;}
+#tourMenu button p {margin:5px 0 0; font-size:12px;}
+#tourMenu button b, #tourBar b {color:#f3ffff; font-size:15px;}
+:is(#tourMenu,#catalogDialog,#tourBar) button:is(:hover,.aimed,:focus-visible):enabled {
+  color:#fff; background:#16425b; border-color:#38edff;
+}
+#tourBar {
+  position:absolute; z-index:9; bottom:20px; left:50%; transform:translateX(-50%);
+  width:min(625px,calc(100% - 154px)); border:1px solid #387388; border-radius:7px;
+  background:linear-gradient(110deg,#0b2436f5,#04111af5); box-shadow:0 12px 35px #0009;
+  padding:10px 15px; overflow:hidden;
+}
+#tourBar span {flex:1}
+#tourBar p {margin:6px 0 0}
+#tourBar i {position:absolute; left:0; bottom:0; height:2px; background:#31f2ff; box-shadow:0 0 12px #42f8ff}
+#scene:has(#tourBar:not([hidden])) #handPointer {z-index:12;}
+#tourBar button {padding:0 9px;}
+#tourBar button:disabled {opacity:.4}
+#scene:is([data-view=sky],[data-view=overview]) #tourBar {bottom:95px;}
+#viewport:has(#tourBar:not([hidden])) :is(#infoCard,#contextHint) { display:none; }
+#scene:has(#tourBar:not([hidden])):is([data-view=earth-core],[data-view=sun-core],[data-view=rover],[data-view=telescope]) ~ #infoCard {
+  display:block;bottom:184px;
+}
+#scene:has(#skyDirectory:not([hidden])) #tourBar {display:none;}
+#tourBar #tourPause, #catalogDialog #applyArchive {color:#04111c; background:#4deaff; font-weight:bold;}
+#catalogDialog #archiveVersion {color:var(--accent);}
+#catalogDialog output {display:block; font:12px/1.8 var(--mono); color:#ffce82; white-space:pre-wrap; overflow-wrap:anywhere; margin:16px 0 0;}
+#catalogDialog #applyArchive {margin-top:15px;}
+#logbook #openCatalogUpdate {font-size:13px; color:#ffc483; margin-left:auto;}
+#logbook #logbookClose {margin-left:0;}
+#bodyActions {position:absolute; display:flex; right:18px; top:18px; gap:10px; z-index:6;}
+#bodyActions button {
+  font-size:13px; background:#08202eef; color:#abf5ff; padding:9px 13px;
+  border:1px solid #35788b; border-radius:5px;
+}
+#bodyActions button:hover, #bodyActions button.aimed {color:#ffd297; border-color:#ffa947;}
+#bodyActions #openCore {background:#291d12ee; color:#ffc67c; border-color:#86582c;}
+@media (min-width:1051px) and (max-width:1300px) {
+  header { gap:12px; }
+  header #openLogbook {width:176px;}
+  #tourBar {width:calc(100% - 112px); padding:9px;}
+  #tourBar div {gap:5px;}
+  #tourBar button {padding:0 5px;}
+}

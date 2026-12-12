@@ -120,7 +120,8 @@ def main():
         raise ValueError('Expected a numeric major.minor.patch version.')
     base = f'Universe-{version}-Windows-x64'
     WORK.mkdir(parents=True, exist_ok=True)
-    RELEASE.mkdir(exist_ok=True)
+    output = RELEASE / ('v' + version)
+    output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=WORK) as temporary:
         folder = Path(temporary)
         directory = folder / 'Universe'
@@ -137,11 +138,11 @@ def main():
             if bad:
                 raise ValueError(f'ZIP validation failed for {bad}')
         print(sha256(portable), portable.name, flush=True)
-        portable.replace(RELEASE / portable.name)
+        portable.replace(output / portable.name)
         print('Building per-user installer', flush=True)
         compile_setup(directory, files, version, setup)
         print(sha256(setup), setup.name, flush=True)
-        setup.replace(RELEASE / setup.name)
+        setup.replace(output / setup.name)
 
 
 if __name__ == '__main__':

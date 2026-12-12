@@ -1,7 +1,7 @@
 import { skyNames, starNames } from './constellation-names.js';
 import { shortName, lightYears } from './exo-atlas.js';
 import { stars } from './navigation.js';
-import { solarIndex } from './solar.js';
+import { solarIndex, moonIndex } from './solar.js';
 
 const aliases = {
   Aqr: '水瓶座',
@@ -56,6 +56,10 @@ export function createIndex({ atlas, sky, deep = [] } = {}) {
   for (const body of solarIndex) {
     add({ ...solar, focus: body.id }, body.name, body.kind, '太阳系 · ' + body.id, [body.id]);
   }
+  for (const moon of moonIndex) {
+    add({ ...solar, focus:moon.id, moons:true }, moon.name, '天然卫星', moon.parentName + ' · ' + moon.english, [moon.english,moon.id === 'moon' && '月亮']);
+  }
+  for (const [mode,title] of Object.entries(scienceModels)) add({mode},title,'科教模型','三维拆解',[mode]);
   for (const h of atlas?.all || []) {
     const address = { mode: 'solar', system: h.id, focus: null };
     const name = shortName(h);
@@ -161,7 +165,8 @@ export function createIndex({ atlas, sky, deep = [] } = {}) {
 
 const key = 'nexus.logbook.v1';
 const capacity = { favorites: 200, history: 80 };
-const modes = ['overview', 'solar', 'sky', 'deep', 'catalog', 'reactor', 'satellite', 'atom'];
+const scienceModels = { 'earth-core':'地球内部', 'sun-core':'太阳内部', telescope:'空间望远镜', rover:'火星车' };
+const modes = [...Object.keys(scienceModels),'overview', 'solar', 'sky', 'deep', 'catalog', 'reactor', 'satellite', 'atom'];
 const valid = (place) =>
   modes.includes(place?.mode) &&
   ['id', 'focus', 'system', 'date'].every(
@@ -174,6 +179,7 @@ export function destinationId(place) {
     place.focus,
     place.id,
     place.hip,
+    !!place.moons,
     !!place.depth,
   ]);
 }
@@ -186,7 +192,7 @@ export function visitCounts(records) {
     if (mode === 'sky' && id) constellations.add(id);
     if (mode !== 'solar') continue;
     systems.add(system ?? 'solar');
-    if (focus && focus !== 'sun' && focus !== 'host') planets.add(JSON.stringify([system, focus]));
+    if (focus && (system || !moonIndex.some(m => m.id === focus)) && focus !== 'sun' && focus !== 'host') planets.add(JSON.stringify([system, focus]));
   }
   return { systems: systems.size, planets: planets.size, constellations: constellations.size };
 }

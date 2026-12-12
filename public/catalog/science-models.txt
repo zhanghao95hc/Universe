@@ -1,0 +1,29 @@
+Universe · 科教模型制作说明
+
+本组模型、剖面纹理和矢量封面由程序构建。内部剖面展示主要分层，省略次级分界，
+并夸大地壳与光球层的厚度。内部颜色和纹理仅用于区分区域。外表面使用项目
+已有的 Solar System Scope 贴图，原文件与 CC BY 4.0 授权见 /solar/credits.txt。
+
+1. 地球内部
+https://science.nasa.gov/earth/facts/
+NASA Science, Facts About Earth. 内核半径约 1,221 千米，外核厚约 2,300 千米，
+地幔厚约 2,900 千米。以上数值用于解说，模型采用可视化比例。
+
+2. 太阳内部
+https://science.nasa.gov/sun/facts/
+NASA Science, Sun Facts. 模型包含核心、辐射层、对流层及光球层，
+为突出内部结构未绘制色球层和日冕。太阳核心温度约 1,500 万摄氏度。
+
+3. 空间望远镜
+https://science.nasa.gov/mission/webb/webbs-mirrors/
+https://science.nasa.gov/asset/webb/webb-telescope-spacecraft-diagram/
+参考 NASA Webb 望远镜的分段光学设计。用 18 块六边形镜片、三组次镜支架、
+五层遮阳膜和简化仪器舱展示红外观测原理。连接结构和分解方向为原创教学设计。
+
+4. 火星车
+https://science.nasa.gov/mission/mars-2020-perseverance/rover-components/
+参考 NASA 毅力号的六轮摇臂悬架、遥感桅杆、相机、天线和机械臂等功能组件。
+本模型为自行设计的科教车辆，外形、尺寸和布置均有简化，未使用航天器 CAD。
+
+以上 NASA 网页用于核对事实与工作原理，未复制照片、徽标或原站模型。
+分解动画仅用于观察结构层次和部件功能，不表示真实的拆装顺序或装配公差。
