@@ -48,7 +48,7 @@ function cameraError(error) {
   switch (error.name) {
     case 'NotAllowedError':
     case 'SecurityError':
-      return '未获摄像头权限，请在浏览器中允许访问后重试';
+      return '未获摄像头权限，请在系统或浏览器中允许访问后重试';
     case 'NotFoundError':
     case 'OverconstrainedError':
       return '未找到可用摄像头，请连接设备后重试';
@@ -162,7 +162,7 @@ export function createHandCamera({ video, canvas, onState, onGesture }, createDe
     }
     const active = {};
     session = active;
-    onState({ state: 'loading', message: '请允许浏览器访问摄像头' });
+    onState({ state: 'loading', message: '请允许访问摄像头' });
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },

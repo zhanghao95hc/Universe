@@ -197,7 +197,7 @@ export function mountUI() {
    <button id="separate" hidden>${icon('layers')}<span>拆解模型</span></button>
    <div class="zoom">${tool('plus', 'plus', '放大')}${tool('fit', 'focus', '视角复位')}${tool('minus', 'minus', '缩小')}</div>
    <div id="contextHint"></div>
-   <div id="renderError" role="alert" hidden>三维视图暂时无法显示，请开启浏览器图形加速后重新加载。<button onclick="location.reload()">重新加载</button></div>
+   <div id="renderError" role="alert" hidden>三维视图暂时无法显示，请检查图形加速后重新加载。<button id="reloadScene">重新加载</button></div>
   </div>
   <div id="infoCard" hidden></div>
   <dialog id="dateDialog" aria-labelledby="dateTitle">
@@ -246,6 +246,7 @@ export function mountUI() {
       document.querySelector('main').dataset.pane = button.dataset.pane;
     };
   }
+  $('reloadScene').onclick = () => location.reload();
   $('close').onclick = () => $('details').close();
   $('details').onclick = (e) => {
     if (e.target === $('details')) $('details').close();

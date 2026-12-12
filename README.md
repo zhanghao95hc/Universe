@@ -2,11 +2,45 @@
 
 用一只手探索三维银河系。**食指选区，捏合上移放大，指向恒星停留进入行星系统。** 镜头会跟随选定的星区，未选区时沿当前视角中心放大。
 
+**[下载最新桌面版](https://github.com/zhanghao95hc/Universe/releases/latest)** · [选择 Windows 或 Mac 版本](#桌面版)
+
 ![Universe 银河全景，包含太阳系、Kepler-747 与 MOA-2011-BLG-293L 的入口，以及单手操作和取景刻度](docs/images/galaxy-overview.jpg)
 
 应用使用 Vite、Three.js 和 MediaPipe。摄像头可选，视频在浏览器本地处理。也可以用鼠标、触屏或键盘操作。除了星图，还能拆解三维模型或导入本机 GLB 文件。
 
-[快速启动](#启动与构建) · [单手手势](#五种单手动作) · [鼠标和键盘](#其他操作) · [数据来源](#数据边界和署名) · [故障排查](#摄像头与排查)
+[桌面版](#桌面版) · [网页开发](#启动与构建) · [单手手势](#五种单手动作) · [鼠标和键盘](#其他操作) · [数据来源](#数据边界和署名) · [故障排查](#摄像头与排查)
+
+## 桌面版
+
+按设备下载一个安装包即可，无需另装 Node.js 或启动服务器。星图、摄像头手势、模型导入和本机截图均可离线运行。查阅外部论文链接需要联网。
+
+| 设备 | v1.0.0 直接下载 | 打开方式 |
+| --- | --- | --- |
+| Windows 10 / 11 x64 | [安装版 EXE](https://github.com/zhanghao95hc/Universe/releases/download/v1.0.0/Universe-1.0.0-Windows-x64-Setup.exe) | 双击安装，之后从开始菜单启动 Universe |
+| Windows 10 / 11 x64 免安装 | [免安装版 ZIP](https://github.com/zhanghao95hc/Universe/releases/download/v1.0.0/Universe-1.0.0-Windows-x64.zip) | 完整解压后打开 `Universe/Universe.exe`，请保留同目录文件 |
+| Apple 芯片 Mac，macOS 13 及以上 | [Apple 芯片版 ZIP](https://github.com/zhanghao95hc/Universe/releases/download/v1.0.0/Universe-1.0.0-macOS-arm64.zip) | 在 Mac 上解压，将 Universe.app 拖入「应用程序」 |
+| Intel Mac，macOS 13 及以上 | [Intel 版 ZIP](https://github.com/zhanghao95hc/Universe/releases/download/v1.0.0/Universe-1.0.0-macOS-x64.zip) | 在 Mac 上解压，将 Universe.app 拖入「应用程序」 |
+
+[查看 v1.0.0 发布说明](https://github.com/zhanghao95hc/Universe/releases/tag/v1.0.0) · [下载 SHA-256 校验值](https://github.com/zhanghao95hc/Universe/releases/download/v1.0.0/SHA256SUMS.txt)
+
+Windows 版未使用发行商证书签名。Mac 版使用 ad-hoc 签名，未经 Apple 公证。如果 macOS 提示无法验证开发者，请先核实文件来源和校验值，再按 [Apple 的打开说明](https://support.apple.com/zh-cn/102445) 操作。macOS 包含框架符号链接，应直接将原始 ZIP 传到 Mac 解压。
+
+首次点击「开启摄像头」时，按系统提示授权。若未授权，所有鼠标和键盘操作仍可使用。点击「关闭摄像头」即可停止跟踪。
+
+### 从源码打包
+
+构建端需 Node.js 24、Python 3.9+ 和 curl。以下命令可在 Windows x64 上生成两个平台的程序。首次运行会下载并校验 Electron 45.7.0 和各平台打包工具。应用资源在 `.build/app/` 暂存，安装包、免安装包和校验文件输出到 `release/`。这两个目录均由 Git 忽略。
+
+```powershell
+npm ci
+npm test
+npm run desktop:prepare
+python scripts/package-win.py
+python scripts/package-mac.py
+node scripts/release-manifest.mjs
+```
+
+只需一个平台时，执行至 `desktop:prepare` 后选择对应的打包脚本即可。Mac 脚本支持 `--arch arm64` 或 `--arch x64`。在 macOS 上构建时需自行提供 rcodesign，可用 `--rcodesign` 指定路径。最后一步汇总四份产物，写入运行说明和 SHA-256 校验文件。使用发行商证书发布时，请参阅[平台代码签名和公证](https://www.electronjs.org/docs/latest/tutorial/code-signing)。
 
 ## 启动与构建
 

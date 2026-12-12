@@ -6,6 +6,7 @@
     "dev": "vite --host 127.0.0.1 --port 5194",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1",
+    "desktop:prepare": "npm run build && node scripts/prepare-desktop.mjs",
     "test": "node --test"
   },
   "dependencies": {

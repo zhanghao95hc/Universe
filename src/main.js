@@ -347,8 +347,8 @@ const viewport = $('viewport');
 function fullscreen() {
   if (document.fullscreenElement) document.exitFullscreen();
   else if (viewport.requestFullscreen)
-    viewport.requestFullscreen().catch(() => notify('当前浏览器暂不支持全屏'));
-  else notify('当前浏览器暂不支持全屏');
+    viewport.requestFullscreen().catch(() => notify('当前窗口暂不支持全屏'));
+  else notify('当前窗口暂不支持全屏');
 }
 $('fullscreen').onclick = fullscreen;
 document.addEventListener('fullscreenchange', () => {

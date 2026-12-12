@@ -4,6 +4,8 @@ node_modules/
 .vite-temp/
 /dist/
 /dist-ssr/
+/.build/
+/release/
 *.local
 
 # Environment files and local credentials

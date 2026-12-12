@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Universe</title>
+  <defs>
+    <linearGradient id="night" x1="0" y1="0" x2=".82" y2="1">
+      <stop stop-color="#113855" />
+      <stop offset=".42" stop-color="#071833"/>
+      <stop offset=".72" stop-color="#050d25"/>
+      <stop offset="1" stop-color="#27154d"/>
+    </linearGradient>
+    <linearGradient id="edge" x2=".4" y2="1">
+      <stop stop-color="#54d6ea" />
+      <stop offset=".51" stop-color="#244473"/>
+      <stop offset="1" stop-color="#493b8e"/>
+    </linearGradient>
+    <radialGradient id="halo">
+      <stop stop-color="#a2ffff" />
+      <stop offset=".2" stop-color="#42ccff" stop-opacity=".9" />
+      <stop offset=".54" stop-color="#2086ff" stop-opacity=".29"/>
+      <stop offset="1" stop-color="#435cff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="arm" x1=".06" y1="1" x2=".9" y2=".2">
+      <stop stop-color="#f1fcff"/>
+      <stop offset=".24" stop-color="#47f6fd"/>
+      <stop offset=".52" stop-color="#409aff"/>
+      <stop offset=".86" stop-color="#6859fa"/>
+      <stop offset="1" stop-color="#aa8eff"/>
+    </linearGradient>
+    <linearGradient id="inner">
+      <stop stop-color="#7363ff"/>
+      <stop offset=".4" stop-color="#36ceff"/>
+      <stop offset="1" stop-color="#b2ffff"/>
+    </linearGradient>
+    <clipPath id="outline"><rect x="26" y="26" width="972" height="972" rx="225"/></clipPath>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="25"/>
+    </filter>
+    <g id="armPair">
+      <path fill="url(#arm)" d="M-275 99C-421 6 -259 -289 35 -254C224 -229 318 -174 337 -129C313 -230 195 -331 21 -339C-277 -349 -474 -170 -438 -7C-412 111 -317 139 -241 120Z"/>
+      <path fill="url(#inner)" d="M-248 28C-316 -128 -36 -255 134 -183C211 -149 228 -99 206 -45C193 -131 90 -157 -24 -137C-145 -117 -235 -51 -248 28Z"/>
+      <path fill="#d0ffff" d="M-387 53C-452 -36 -408 -167 -240 -243C-340 -177 -420 -67 -387 53Z" opacity=".7"/>
+    </g>
+    <path id="star" d="M0 -190C22 -40 32 -27 159 0C32 23 21 45 0 190C-23 43 -30 24 -159 0C-31 -24 -22 -42 0 -190Z"/>
+  </defs>
+  <rect x="24" y="24" width="976" height="976" rx="226" fill="url(#night)" stroke="url(#edge)" stroke-width="7"/>
+  <g clip-path="url(#outline)"><g transform="translate(512 512)">
+    <g transform="rotate(-31) scale(.984 .90)">
+      <ellipse rx="488" ry="391" fill="url(#halo)" opacity=".65"/>
+      <g filter="url(#glow)" opacity=".6">
+        <use xlink:href="#armPair"/>
+        <use xlink:href="#armPair" transform="rotate(180)"/>
+      </g>
+      <use xlink:href="#armPair"/>
+      <use xlink:href="#armPair" transform="rotate(180)"/>
+    </g>
+    <circle r="199" fill="url(#halo)"/>
+    <g fill="#fff">
+      <use xlink:href="#star" transform="scale(.73)"/>
+      <use xlink:href="#star" transform="translate(-269 -261) scale(.31)"/>
+      <use xlink:href="#star" transform="translate(294 252) scale(.215)" fill="#c5e6ff"/>
+      <circle cx="-193" cy="-317" r="10" fill="#58eeff"/>
+      <circle cx="218" cy="325" r="8" fill="#c3c5ff"/>
+      <circle cx="-387" cy="-125" r="7"/>
+      <circle cx="383" cy="118" r="6"/>
+      <circle cx="-97" cy="-371" r="5"/>
+      <circle cx="-318" cy="149" r="6" fill="#97ddff"/>
+      <circle cx="324" cy="-147" r="7" fill="#97ddff"/>
+    </g>
+  </g>
+  </g>
+</svg>

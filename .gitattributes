@@ -10,3 +10,5 @@ public/vision/*.js -text
 *.jpg binary
 *.png binary
 *.webp binary
+*.ico binary
+*.icns binary
