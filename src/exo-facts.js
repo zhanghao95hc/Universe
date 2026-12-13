@@ -1,3 +1,4 @@
+import { lookupErrors } from './errors.js';
 import './exo-facts.css';
 
 const methods = {
@@ -38,6 +39,7 @@ function source(text, url) {
 
 function renderFacts(container, host, planet, date) {
   const record = planet || host;
+  const uncertainty=planet && lookupErrors(planet,date);
   const sources = new Map();
   function section(title, fields, entry = record) {
     const rows = el('dl', 'ef-grid');
@@ -54,6 +56,11 @@ function renderFacts(container, host, planet, date) {
         const qualifier = limit === 1 ? '< ' : limit === -1 ? '> ' : '';
         const formatted = format ? format(raw) : typeof raw === 'number' ? number.format(raw) : raw;
         value.append(el('span', '', qualifier + formatted));
+        if (entry===planet && !limit) uncertainty.then(fields=>{
+          const interval=fields?.[key];
+          if(interval && interval[0]===raw) value.append(el('small','ef-interval',
+            ' +'+number.format(interval[1])+' / '+number.format(interval[2])));
+        });
         if (unit) value.append(el('small', '', unit));
         if (limit) term.append(el('span', 'ef-flag', limit === 1 ? '上限' : '下限'));
         if (entry.calculated?.includes(key)) term.append(el('span', 'ef-flag', '估算'));
@@ -150,7 +157,7 @@ function renderFacts(container, host, planet, date) {
   const note = el(
     'p',
     'ef-note',
-    '复合参数表汇集不同研究的结果，部分数值由档案库估算。这里省略测量误差。AU 为天文单位，pc 为秒差距。',
+    '复合参数表汇集不同研究的结果，部分数值由档案库估算。仅在同版档案字段匹配时列出正负误差，未列出不代表误差为零。AU 为天文单位，pc 为秒差距。',
   );
   note.append(
     ' ',

@@ -1,3 +1,4 @@
+import { AU_KM, knownOrbit, zone, zoneMesh, extent, solve, binaryAt } from './science.js';
 import * as THREE from 'three';
 
 // The view compresses AU and exaggerates planet radii. Keep presentation values
@@ -258,19 +259,19 @@ function displayAxes(planets) {
   return slots.map((value, i) => 1.65 + (4.42 - slack) * (i / end) + slack * value);
 }
 
-function createOrbit(index, axes, planet) {
+function createOrbit(index, axes, planet, linear) {
   const distance = axes[index];
   const left = index === 0 ? distance - 1.18 : 0.5 * (distance - axes[index - 1] - 0.48);
   const right = index === axes.length - 1 ? 6.39 - distance : 0.5 * (axes[index + 1] - distance - 0.48);
   const maxE = Math.max(0, Math.min(left, right) / distance);
-  const e = positive(planet.e) && planet.e < 1 && !planet.limits?.e ? Math.min(planet.e, maxE) : 0;
+  const e = positive(planet.e) && planet.e < 1 && !planet.limits?.e ? linear ? planet.e : Math.min(planet.e, maxE) : 0;
   const minor = distance * Math.sqrt(1 - e * e);
   // Offset alternating targets on opposing sides even for eight-planet systems.
   const start = (0.09 + 0.38196601125 * index) * TAU;
   const startE = Math.atan2(Math.sqrt(1 - e * e) * Math.sin(start), e + Math.cos(start));
   const initialMean = startE - e * Math.sin(startE);
   const hasPeriod = positive(planet.period) && !planet.limits?.period;
-  const tilt = ((index % 3) - 1) * 0.028;
+  const tilt = linear?0:((index % 3) - 1) * 0.028;
   const point = (phase, output) =>
     output.set(
       (Math.cos(phase) - e) * distance,
@@ -291,6 +292,7 @@ function createOrbit(index, axes, planet) {
   line.raycast = () => {};
   function place(days, output) {
     const mean = initialMean + (hasPeriod ? TAU * (days % planet.period) / planet.period : 0);
+    if (linear) return point(solve(mean,e),output);
     let angle = mean;
     for (let k = 0; k < 5; k++)
       angle -= (angle - e * Math.sin(angle) - mean) / (1 - e * Math.cos(angle));
@@ -299,7 +301,11 @@ function createOrbit(index, axes, planet) {
   return { line, place, distance, eccentricity: e };
 }
 
-export function createExoSystem(host) {
+export function createExoSystem(host,{scale='display',habitable=false}={}) {
+  const edges=zone(host);
+  const linear=scale!=='display';
+  const binary=host.name==='Kepler-16';
+  const unit=linear?6/Math.max(extent(host.planets),habitable&&edges?edges[1]:0):0;
   const group = new THREE.Group();
   const geometry = new THREE.SphereGeometry(1, 64, 40);
   const center = new THREE.Vector3();
@@ -319,7 +325,9 @@ export function createExoSystem(host) {
       .map((p) => p.period)
       .filter(positive),
   );
-  const axes = displayAxes(planets);
+  const axes = linear ? planets.map(p=>knownOrbit(p)?p.au*unit:0) : displayAxes(planets);
+  const belt=linear && edges && habitable ? zoneMesh(edges,unit):null;
+  if(belt) group.add(belt);
   const bodies = [null, ...planets].map((planet, order) => {
     const id = planet ? planet.name : 'host';
     const name = planet ? planet.name : host.name;
@@ -328,7 +336,11 @@ export function createExoSystem(host) {
     const colors = planet
       ? palettes[appearance.palette].map((value) => new THREE.Color(value))
       : [tone, tone, tone];
-    const radius = !planet
+    const radiusKm=planet?(!planet.limits?.radius && planet.radius>0 ? planet.radius*6371 : 0)
+      : !host.limits?.radius && host.radius>0 ? host.radius*695700 : 0;
+    const missing=!!(linear && planet && !knownOrbit(planet));
+    const radius = scale==='physical' ? radiusKm*unit/AU_KM : linear ?
+      planet?Math.min(.08,axes[order-1]*(1-planet.e)*.18 || .03):.14 : !planet
       ? 0.52
       : appearance.basis.includes('radius')
         ? clamp(0.122 + 0.046 * Math.log2(1 + planet.radius), 0.13, planets.length > 7 ? 0.228 : 0.26)
@@ -359,15 +371,20 @@ export function createExoSystem(host) {
     mesh.rotation.z = 0.4 * (seed - 0.5);
     mesh.rotation.y = TAU * seed;
     group.add(mesh);
-    const orbit = planet ? createOrbit(order - 1, axes, planet) : null;
+    const orbit = planet && !missing ? createOrbit(order - 1, axes, planet, linear) : null;
     if (orbit) {
       group.add(orbit.line);
       orbit.place(0, mesh.position);
     } else {
-      mesh.add(glow);
+      if(!planet) mesh.add(glow);
     }
-    return { id, name, radius, mesh, planet, orbit, appearance, color: '#' + colors[1].getHexString() };
+    return { id, name, radius, missing, mesh, planet, orbit, appearance, color: '#' + colors[1].getHexString() };
   });
+  const companion=binary ? new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({color:0xff9363})):null;
+  if(companion) {
+    companion.scale.setScalar(scale==='physical' ? .22623*695700*unit/AU_KM : linear?.085:.19);
+    group.add(companion);
+  }
   const defaultRate = Number.isFinite(base) ? base / 38 : 0;
   let elapsed = 0,
     disposed = false;
@@ -390,6 +407,13 @@ export function createExoSystem(host) {
         if (step) orbit.place(elapsed, mesh.position);
       }
     }
+    if(companion) {
+      const [a,b]=binaryAt(elapsed);
+      companion.visible=bodies[0].mesh.visible && bodies.some(b=>b.planet && b.mesh.visible);
+      bodies[0].mesh.position.copy(a).multiplyScalar(companion.visible?unit||4.3:0);
+      companion.position.copy(b).multiplyScalar(unit||4.3);
+    }
+    if(belt) belt.visible=orbitsVisible;
     glow.visible = !wireframe;
   }
   function dispose() {
@@ -403,5 +427,5 @@ export function createExoSystem(host) {
     group.removeFromParent();
     group.clear();
   }
-  return { group, bodies, update, animate, dispose, getDays: () => elapsed };
+  return { group, bodies, update, animate, dispose, habitable,scale,unit, getDays: () => elapsed };
 }

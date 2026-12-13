@@ -1,0 +1,43 @@
+Universe observation supplements · processed 2026-12-13
+
+1. Gaia DR3. Gaia Collaboration et al. 2016 A&A 595 A1 and 2023 A&A 674 A1.
+This work has made use of data from the European Space Agency (ESA) mission Gaia
+(https://www.cosmos.esa.int/gaia), processed by the Gaia Data Processing and
+Analysis Consortium (DPAC, https://www.cosmos.esa.int/web/gaia/dpac/consortium).
+Funding for the DPAC has been provided by national institutions, in particular
+the institutions participating in the Gaia Multilateral Agreement.
+
+ESA Gaia Archive https://gea.esac.esa.int/archive/ TAP CSV, two intervals
+(lo,hi)=(0,200000000) and (200000000,400000000)
+SELECT TOP 1000000 source_id,ra,dec,parallax,phot_g_mean_mag,bp_rp
+FROM gaiadr3.gaia_source WHERE parallax>2 AND parallax_over_error>20
+AND phot_g_mean_mag>11 AND random_index>=lo AND random_index<hi
+
+python scripts/pack-observations.py gaia part1.csv part2.csv
+1,089,594 unique Gaia sources. This is a subset within approx. 500 pc.
+ICRS J2016, inverse parallax distances without zero point correction, Galactic
+XYZ relative to the Sun. 250 pc sectors, 16-bit unsigned offsets per axis,
+8-bit colour proxy BP-RP and 8-bit G magnitude. Colour and brightness stylized.
+No crossmatch against HYG or exoplanet hosts. Do not add their counts.
+Visible sector budget is 12. No source identifiers stored in the display tiles.
+
+2. NASA Exoplanet Archive https://doi.org/10.26133/NEA13
+https://exoplanetarchive.ipac.caltech.edu/docs/API_PS_columns.html
+This research has made use of the NASA Exoplanet Archive, which is operated
+by the California Institute of Technology, under contract with the National
+Aeronautics and Space Administration under the Exoplanet Exploration Program.
+TAP CSV, pscomppars, pl_name and each of pl_rade, pl_bmasse, pl_orbeccen,
+pl_orbsmax, pl_orbper with suffixes (empty), err1, err2.
+python scripts/pack-observations.py errors errors.csv
+Matches bundled snapshot by planet name and field value, excludes limits.
+19,164 error pairs on 6,224 planets. Missing errors do not mean zero errors.
+Source references per field are in the main snapshot. See exoplanets.txt.
+
+3. Habitable zones. Kopparapu et al. 2014, Table 1, runaway greenhouse
+(1 Earth mass) to maximum greenhouse. https://doi.org/10.1088/2041-8205/787/2/L29
+Single stars only. T_eff 2600 to 7200 K. L/Lsun=(R/Rsun)^2*(T/5772)^4.
+An irradiance estimate, not a measurement of habitability.
+Kepler-16 binary parameters from Doyle et al. (2011) and published tables
+https://iopscience.iop.org/article/10.1088/2041-8205/767/2/L38/pdf#page=2
+https://academic.oup.com/mnras/article/511/3/3561/6515255
+Two-body barycentric illustration, shared plane, arbitrary orientation and epoch.

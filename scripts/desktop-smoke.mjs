@@ -67,6 +67,16 @@ try {
   assert.match(await page.title(), /NEXUS LAB/);
   assert.equal(await text('#sceneTitle'), '银河系');
   assert.equal(await el('vite-error-overlay').count(), 0);
+  await click('#measureOpen');
+  assert.match(await text('#measureResult'), /光年.*pc/);
+  await click('#measureClose');
+  await click('#catalog');
+  await wait('#scene[data-view=catalog]');
+  await click('#gaiaToggle');
+  await page.waitForFunction(()=>/已加载 [1-9]/.test(document.getElementById('gaiaCount').textContent));
+  await click('#gaiaToggle');
+  await click('#overview');
+  await wait('#scene[data-view=overview]');
   const normal = await el('#scene').boundingBox();
   await click('#coverageToggle');
   await wait('#coverageNote');
@@ -110,6 +120,9 @@ try {
   await wait('#scene[data-view="overview"]');
   await search('TRAPPIST-1 e');
   await page.waitForFunction(() => document.querySelector('#sceneTitle').innerText.includes('TRAPPIST-1 e'));
+  await click('#facts');
+  await el('.ef-interval').first().waitFor();
+  await page.keyboard.press('Escape');
   await click('#back');
   assert.equal(await text('#sceneTitle'), 'TRAPPIST-1');
   assert(await el('#playing').isEnabled());
@@ -191,6 +204,11 @@ try {
   await wait('#scene[data-view=overview]');
   await click('#solarLink');
   await wait('#scene[data-view=solar]');
+  await click('#zoneToggle');
+  assert.equal(await el('#scaleMode').inputValue(),'teaching');
+  assert.match(await text('#zoneReadout'),/估计/);
+  await el('#scaleMode').selectOption('physical');
+  assert.match(await text('#zoneReadout'),/线性/);
   await el('#findPlanet').selectOption('earth');
   await page.waitForFunction(()=>document.getElementById('sceneTitle').textContent==='地球');
   await checkExport('#posterScience',2560);
@@ -244,6 +262,9 @@ try {
   await el('#labSearch').fill('HD 80606 b');
   await el('#labSearch').press('Enter');
   assert.match(await text('#labCount'),/4/);
+  await click('#labSpaceTab');
+  await wait('#labSpace');
+  assert.equal(await el('#labSizeLabels span').count(),4);
   await click('#labOrbit');
   await wait('#labPhase');
   assert.match(await text('#labContent'),/HD 80606 b/);

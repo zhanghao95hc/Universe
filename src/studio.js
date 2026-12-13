@@ -22,7 +22,9 @@ import {
   approachPose,
 } from './galactic-zoom.js';
 import { createExplorer, describeWorld } from './explorer.js';
-import { coverageLayer } from './coverage.js';
+import { mountInstruments } from './science-controls.js';
+import { scales } from './science.js';
+import { coverageLayer, sampleRegion } from './coverage.js';
 import { createLogbook } from './logbook.js';
 import { createStreaks } from './flight-light.js';
 import { captureScene } from './scene-capture.js';
@@ -197,6 +199,26 @@ export function createStudio({ onView, report, notify, cancelAim }) {
   const catalogs = createCatalogDialog(logbook.dialog);
   const timeline = createTimeline({ container:document.querySelector('.control-body'), playing:$('playing'), invalidate });
   $('reset').before($('timeline'));
+  function replaceSystem(entry) {
+    const saved=previousMap, origin=returnTo;
+    travel(entry);
+    previousMap=saved;returnTo=origin;
+    present();
+  }
+  const instruments=mountInstruments(host,{
+    onScale(scale,habitable){
+      const entry=solar && !focus && snapshot();
+      if (!entry) {
+        if(solar) instruments.apply(solar);
+        return;
+      }
+      remember();
+      delete entry.camera;
+      entry.display.orbits=true;
+      replaceSystem({...entry,scale,habitable});
+    },
+    onGaia(value){galaxy?.gaia.enable(value);invalidate();}
+  });
   const actions = document.createElement('div');
   actions.id = 'bodyActions';
   actions.innerHTML = '<button id="openMoons" hidden>卫星轨道</button><button id="openCore" hidden>内部结构</button>';
@@ -415,6 +437,8 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     if (mode === 'deep') entry.id = deepTarget.id;
     if (mode === 'solar') {
       entry.system = system?.id || null;
+      entry.scale=solar.scale;
+      entry.habitable=solar.habitable;
       if (!system) entry.date = solar.getDate()?.toISOString() ?? null;
       if (!entry.date && solar.getDays()) entry.days = solar.getDays();
       if (showMoons) entry.moons = true;
@@ -452,8 +476,10 @@ export function createStudio({ onView, report, notify, cancelAim }) {
       }
       const destination = next === 'solar' && entry.system ? atlas?.hosts.get(entry.system) : null;
       if (next === 'solar' && entry.system && !destination) return notify('请确认行星星表已加载');
+      const options={scale:!requested && scales.includes(entry.scale)?entry.scale:'display',
+        habitable:!requested && !!entry.habitable,onChange:invalidate};
       const asset = next === 'deep' ? createDeepModel(deepTarget) : destination ?
-        createExoSystem(destination) : createSolarSystem({onChange:invalidate});
+        createExoSystem(destination,options) : createSolarSystem(options);
       const detail = requested ? bodyById(asset,requested) : null;
       if (requested && !detail) { asset.dispose(); return notify('没有找到该天体'); }
       returnTo = isMap() || mode === 'sky' ? mode : 'overview';
@@ -526,13 +552,14 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     disposeMode((isMap() || mode === 'solar' || mode === 'sky' || mode === 'deep') && catalogState !== 'error');
     if (isMap() && !galaxy) {
       galaxy = createGalaxy({
-        onCatalog: catalogChange,
+        invalidate, onCatalog: catalogChange,
         onStars(buffer) {
           if (!sky) starBuffer = buffer;
           else sky.load(buffer);
         },
       });
       scene.add(galaxy.group);
+      galaxy.gaia.enable(instruments.gaiaOn());
       // Include the initially hidden detail shaders before the first zoom.
       renderer.compile(galaxy.group, eye, scene);
     }
@@ -540,6 +567,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     if (next === 'solar') {
       solar =
         prepared || (system ? createExoSystem(system) : createSolarSystem({ onChange: invalidate }));
+      instruments.apply(solar);
       if (!system) {
         const epoch = entry.date === null ? null : new Date(entry.date ?? Date.now());
         date = epoch && epoch.getUTCFullYear() >= 1800 && epoch.getUTCFullYear() <= 2050 ? epoch : null;
@@ -599,6 +627,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     };
     onView(view);
     timeline.present(solar,focus);
+    instruments.present(view);
     lab.update(mode === 'solar' ? snapshot(false) : null);
     explorer.update(view);
     $('dateButton').hidden = mode !== 'solar' || !!system || !!focus;
@@ -716,7 +745,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
         if (starLayer) objects.push(...starLayer.labels.slice(0, 9));
       }
     } else if (solar && (!focus || isGroup())) {
-      for (const body of isGroup() ? companions : solar.bodies)
+      for (const body of isGroup() ? companions : solar.bodies.filter(b=>!b.missing))
         objects.push({
           id: body.id,
           name: system && body.id === 'host' ? view.systemName : body.name,
@@ -734,7 +763,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
         aria: '返回近邻星表',
       });
     }
-    if (solar) for (const body of solar.bodies) body.mesh.visible = !focus || body === focus;
+    if (solar) for (const body of solar.bodies) body.mesh.visible = !focus ? !body.missing && body.radius>0 : body === focus;
     targets.set(objects);
     if (mode === 'solar' || mode === 'deep' || (mode === 'catalog' && focus) || view.isModel) {
       const entry = snapshot(false);
@@ -862,6 +891,11 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     }
     const item = solar ? bodyById(solar,id) : stars.find((o) => o.id === id);
     if (!item || model || mode === 'overview') return;
+    if(solar && solar.scale!=='display') {
+      const entry=snapshot(false);
+      if(entry) replaceSystem({...entry,focus:id,scale:'display',habitable:false,display:readDisplay($)});
+      return;
+    }
     showMoons = !!item.parentId;
     focus = item;
     present();
@@ -1053,12 +1087,22 @@ export function createStudio({ onView, report, notify, cancelAim }) {
       : anchor.id && atlas?.hosts.has(anchor.id) ? '锁定 ' + shortName(atlas.hosts.get(anchor.id)) : '选区已锁定';
     invalidate();
   }
-  function displayRegion(pending) {
+  const preview=document.createElement('small');
+  reticle.append(preview);
+  let previewTime=0;
+  function displayRegion(pending,now) {
     const pin = pending || region.anchor;
     const visible = pin && (!pending || !pin.id);
     if (!visible || explorer.isOpen()) {
       if (!reticle.hidden) reticle.hidden = true;
       return;
+    }
+    preview.hidden=!pending || !atlas;
+    if(!preview.hidden && now>=previewTime){
+      const radius=Math.round(Math.max(5,Math.min(1000,field.pc/4)));
+      const regionInfo=sampleRegion(atlas.placed,pin.point,radius);
+      preview.textContent=radius+' pc 内收录 '+regionInfo.count+' 个系统';
+      previewTime=now+100;
     }
     const p = projected.copy(pin.point).project(eye);
     reticle.hidden = Math.abs(p.x) > 1 || Math.abs(p.y) > 1 || Math.abs(p.z) > 1;
@@ -1622,6 +1666,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
       atlas = buildAtlas(data);
       atlasState = 'ready';
       coverage.load(atlas);
+      instruments.load(atlas);
       logbook.setAtlas(atlas);
       lab.setAtlas(atlas);
       catalogs.setAtlas(atlas);
@@ -1694,6 +1739,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
       quality.dispose();
       logbook.dispose();
       timeline.dispose();
+      instruments.dispose();
       lab.dispose();
       tours.dispose();
       catalogs.dispose();

@@ -9,6 +9,7 @@ import {
   systemScale,
 } from './lab-data.js';
 import './lab.css';
+import {sizeStage} from './size-stage.js';
 
 const icon = (shape) => createElement(shape, { 'aria-hidden': 'true', 'stroke-width': 1.7 });
 const idOf = (p) => p.address.focus;
@@ -236,7 +237,7 @@ export function createLab({ notify, navigate }) {
   dialog.setAttribute('aria-label', '行星对比与轨道分析');
   dialog.innerHTML = `<div class="lab-head">
     <button id="labCompare">行星对比</button>
-    <button id="labOrbit">轨道分析</button>
+    <button id="labSpaceTab">三维等比</button><button id="labOrbit">轨道分析</button>
     <button id="labClose" aria-label="关闭行星对比"></button>
     </div>
     <div class="lab-searchbar">
@@ -266,6 +267,9 @@ export function createLab({ notify, navigate }) {
     page = 'compare';
     render();
   };
+  let stage;
+  dialog.addEventListener('close',()=>{stage?.();stage=null;});
+  $('labSpaceTab').onclick=()=>{page='space';render();};
   $('labOrbit').onclick = () => {
     page = 'orbit';
     render();
@@ -288,7 +292,7 @@ export function createLab({ notify, navigate }) {
     const comparing = page === 'compare';
     const planets = ids.map((id) => catalog.all.get(id));
     $('labCompare').setAttribute('aria-pressed', String(comparing));
-    $('labOrbit').setAttribute('aria-pressed', String(!comparing));
+    $('labOrbit').setAttribute('aria-pressed', String(page==='orbit'));
     $('labCount').textContent = '已选 ' + ids.length + ' / 5 颗';
     $('labDate').textContent = atlas?.date ? '· ' + atlas.date : '· 星表尚未载入';
     const chips = $('labChosen');
@@ -310,9 +314,12 @@ export function createLab({ notify, navigate }) {
       chip.append(pick, remove);
       chips.append(chip);
     });
+    $('labSpaceTab').setAttribute('aria-pressed',String(page==='space'));
+    stage?.();stage=null;
     panel.replaceChildren();
     panel.dataset.page = page;
-    if (comparing) compareChart(panel, planets, travel, choose);
+    if(page==='space') stage=sizeStage(dialog,panel,planets,radiusRatios(planets),solarMaps);
+    else if (comparing) compareChart(panel, planets, travel, choose);
     else {
       const planet = catalog.all.get(subject);
       orbitChart(panel, planet, catalog.systems.get(planet.address.system), choose, travel);
@@ -440,6 +447,7 @@ export function createLab({ notify, navigate }) {
       current = snapshot;
     },
     dispose() {
+      stage?.();
       dialog.remove();
       open.remove();
     },

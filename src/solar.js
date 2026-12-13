@@ -1,3 +1,4 @@
+import {AU_KM,extent,zone,zoneMesh} from './science.js';
 import * as THREE from 'three';
 import { elementsAt, julianCenturies, DAY_MS, START_UTC, END_UTC, J2000_UTC } from './ephemeris.js';
 import { turbulence } from './galaxy-detail.js';
@@ -151,7 +152,8 @@ const definitions = [
 ];
 
 function makeOrbit(body) {
-  const { orbit, periodYears } = body;
+  const { periodYears } = body;
+  let orbit=body.orbit;
   const frame = new THREE.Matrix4();
   let shortAxis, e, initialMean;
   function atEccentricAnomaly(angle, out) {
@@ -170,6 +172,7 @@ function makeOrbit(body) {
   line.raycast = () => {};
   function configure(elements, rebuild = true) {
     const { inc, node, peri, phase } = elements;
+    orbit = elements.unit ? elements.au*elements.unit : body.orbit;
     e = elements.e;
     initialMean = (phase - peri) * RAD;
     shortAxis = orbit * Math.sqrt(1 - e * e);
@@ -435,9 +438,13 @@ function createMaps(onChange) {
 export const solarIndex = definitions.map(({ id, name, kind, au, e, periodYears, radiusKm }) => ({
   id, name, kind, au, e, periodYears, radiusKm,
 }));
-export function createSolarSystem({ onChange } = {}) {
+export function createSolarSystem({ onChange, scale='display', habitable=false } = {}) {
+  const unit=scale==='display'?0:6/extent(definitions);
+  const edges=zone(null);
   const group = new THREE.Group();
   group.name = 'solar-system';
+  const belt=unit && habitable ? zoneMesh(edges,unit) : null;
+  if(belt) group.add(belt);
   const geometry = new THREE.SphereGeometry(1, 112, 72);
   const sunCenter = new THREE.Vector3();
   let disposed = false;
@@ -449,7 +456,9 @@ export function createSolarSystem({ onChange } = {}) {
   const corona = makeCorona(phase);
   const prominences = makeProminences(phase);
   const overlays = [corona, prominences];
-  const bodies = definitions.map((def) => {
+  const bodies = definitions.map((source) => {
+    const def = unit ? {...source,unit,orbit:unit*source.au,
+      radius:scale==='physical'?source.radiusKm*unit/AU_KM:Math.min(source.radius*.18,source.au?source.au*unit*.14:.028)} : source;
     const mapped = { value: false };
     const details = [];
     const uniforms = {
@@ -571,6 +580,7 @@ export function createSolarSystem({ onChange } = {}) {
   }
   function update({ delta = 0, playing = false, orbitsVisible = true, wireframe = false, rate = 365.25 / SECONDS_PER_YEAR } = {}) {
     if (disposed) return;
+    if (belt) belt.visible=orbitsVisible && !frozen;
     const step = playing && Number.isFinite(rate) && Number.isFinite(delta) && delta > 0 ? delta * rate : 0;
     if (step) {
       if (epoch !== null) {
@@ -608,7 +618,7 @@ export function createSolarSystem({ onChange } = {}) {
     group.clear();
   }
   return {
-    group, bodies, update, animate, setDate, getDate, dispose,
+    group, bodies, update, animate, setDate, getDate, dispose, habitable,scale,unit,
     getDays: () => days,
     get atBoundary() { return atBoundary; },
     get showingMoons() { return !!frozen; },

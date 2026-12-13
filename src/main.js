@@ -207,6 +207,7 @@ function handEvent(event) {
   if (type !== 'reset') resetHold.clear();
   const modal = document.querySelector('dialog[open]');
   studio.dialogPoint(modal,event);
+  if(modal?.id==='lab' && type==='open') modal.dispatchEvent(new CustomEvent('spin',{detail:event}));
   if (modal) studio.clearRegion();
   const uncertain = !event || type === 'unknown';
   if (modal || (type !== 'point' && !uncertain)) {

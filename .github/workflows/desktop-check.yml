@@ -30,7 +30,7 @@ jobs:
         shell: bash
         run: |
           npm install --prefix .build/runtime --no-save electron@45.7.0
-          node scripts/check-desktop-covers.mjs "$(node -p "require('./.build/runtime/node_modules/electron')")" .build/covers.png .build/app
+          node scripts/check-desktop-covers.mjs --runtime .build/covers.png .build/app
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

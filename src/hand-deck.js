@@ -5,7 +5,7 @@ import './hand-deck.css';
 
 // Only opt in non-destructive controls. Never dwell on downloads, external links,
 // data installation, camera permissions or actions which erase user data.
-const allowed = '#lab button,#tourMenu button,#logbookClose,#logbookFavorites,#logbookExplore,#logbookHistory,#logbookSave,.lb-go,.ef-close,#exoFacts button,#posterClose,#posterArt,#posterClean,#posterScience,#handDeck button';
+const allowed = '#measureClose,#lab button,#tourMenu button,#logbookClose,#logbookFavorites,#logbookExplore,#logbookHistory,#logbookSave,.lb-go,.ef-close,#exoFacts button,#posterClose,#posterArt,#posterClean,#posterScience,#handDeck button';
 export function createDeck(host, activate) {
   const get = id=>document.getElementById(id);
   const toggle=document.createElement('button');
@@ -52,6 +52,12 @@ export function createDeck(host, activate) {
       ['overview','银河系'],['constellations','星座'],['solarLink','太阳系'],['timePause',get('timePause').textContent+'公转'],
       ['facts','天体数据'],['reset','视角复位']].map(([id,title])=>[title,()=>get(id).click(),
         get(id).disabled || id==='solarLink' && !['overview','catalog','sky','solar'].includes(host.dataset.view) || id==='facts' && get(id).hidden || id==='timePause' && get('timeline').hidden]);
+    for(const id of ['measureOpen','gaiaToggle','zoneToggle']){
+      const b=get(id);
+      if(b && !b.parentElement.hidden) items.push([b.textContent,()=>b.click(),b.disabled]);
+    }
+    if(!get('orbitScience').hidden)for(const opt of get('scaleMode').options)
+      items.push([opt.textContent,()=>{get('scaleMode').value=opt.value;get('scaleMode').dispatchEvent(new Event('change'));}]);
     for (const b of document.querySelectorAll('.library [data-model]:not([data-model="galaxy"])'))
       items.push([b.querySelector('b')?.textContent||b.innerText.split('\n')[0]||b.dataset.model,()=>b.click()]);
     list(items,'快捷操作 · 食指停留选择');

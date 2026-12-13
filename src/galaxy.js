@@ -10,6 +10,7 @@ import {
   Vector2,
   Vector3,
 } from 'three';
+import { gaiaLayer } from './gaia.js';
 import { readCatalog, STAR_COUNT, SUN_X } from './stellar-data.js';
 import { createDetails } from './galaxy-detail.js';
 import { armAngle, barAngle, createMist } from './galaxy-mist.js';
@@ -290,7 +291,7 @@ function milkyWay(uniforms) {
   return disc;
 }
 
-export function createGalaxy({ onCatalog = () => {}, onStars } = {}) {
+export function createGalaxy({ onCatalog = () => {}, onStars, invalidate=()=>{} } = {}) {
   const group = new Group();
   const sunPosition = new Vector3(SUN_X, 0, 0);
   const uniforms = {
@@ -324,6 +325,12 @@ export function createGalaxy({ onCatalog = () => {}, onStars } = {}) {
   const beacon = layer('太阳', sun, uniforms, 6, 'SUN');
   beacon.onBeforeRender = beforeDraw;
   group.add(disc, details.group, beacon);
+  const gaia=gaiaLayer(data=>{
+    const mesh=layer('Gaia DR3',data,uniforms,4,'CATALOG',NormalBlending);
+    mesh.onBeforeRender=beforeDraw;
+    return mesh;
+  },invalidate);
+  group.add(gaia.group);
 
   let catalog, setCatalogRange;
   const request = new AbortController();
@@ -365,6 +372,7 @@ export function createGalaxy({ onCatalog = () => {}, onStars } = {}) {
     // completely different region. Cull the HYG sphere there as well.
     const offset = center.distanceTo(sunPosition);
     const radius = GALAXY_RADIUS / magnification;
+    gaia.update(center,catalogOnly?1000:radius/parsecsToScene(1));
     uniforms.sunStrength.value = catalogOnly ? 1 : 1 - MathUtils.smoothstep(offset / radius, 1, 1.39);
     uniforms.catalogStrength.value = catalogOnly
       ? 1
@@ -381,6 +389,7 @@ export function createGalaxy({ onCatalog = () => {}, onStars } = {}) {
   }
 
   function dispose() {
+    gaia.dispose();
     request.abort();
     details.dispose();
     catalog = null;
@@ -393,7 +402,7 @@ export function createGalaxy({ onCatalog = () => {}, onStars } = {}) {
   }
   return {
     group,
-    sunPosition,
+    sunPosition,gaia,
     get sunStrength() {
       return uniforms.sunStrength.value;
     },

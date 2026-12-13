@@ -303,6 +303,7 @@ export function mountUI() {
       `
   <h3>银河系与近邻恒星</h3><p>银河旋臂、中心棒、局部星云和背景星团均为三维程序化示意，不参与系统选择。近邻视图取自 <a href="/catalog/LICENSE.txt" target="_blank" rel="noopener">HYG 4.1 · David Nash / Astronomy Nexus</a>，共 109,400 条距离太阳不超过 1,000 秒差距的恒星记录。星表覆盖不完整，颜色及亮度经过显示调整。</p>
   <p>星表经筛选、压缩和坐标变换，衍生数据按 <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a> 共享。</p>
+  <p>Gaia DR3 为太阳周边约 500 pc 内的抽样，仅用作背景。与 HYG 可能重叠。真实比例保留已知半径和线性轨距，系外轨道方向、初相为示意。宜居带只表示辐照条件。<a href="/catalog/observations.txt" target="_blank" rel="noopener">ESA Gaia、NASA 误差与模型来源</a></p>
   <h3>全天星座</h3><p>连线取自 Stellarium 现代星空，中文星名参考 Stellarium 中国星空，坐标、视星等和距离估计取自 HYG 4.1。星座连线用于辨认图案，与天区边界及恒星的物理联系无关。地球视角以日心近似，背景星云为装饰。<a href="/catalog/constellations.txt" target="_blank" rel="noopener">数据处理、署名与 CC BY-SA 4.0 许可</a></p>
   <p>天区边界和归属计算来自 <a href="/catalog/sky-boundaries.txt" target="_blank" rel="noopener">Astronomy Engine · MIT</a>，独立于星座连线。</p>
   <h3>深空天体</h3><p>位置与编号改编自 OpenNGC © Mattia Verga（CC BY-SA 4.0）。距离与亮度参考 NASA 哈勃梅西耶目录及摄影指南表 4。近景由程序生成，颜色和内部结构为示意。<a href="/catalog/deep-space.txt" target="_blank" rel="noopener">逐项来源与许可说明</a></p>
