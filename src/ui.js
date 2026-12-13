@@ -293,9 +293,9 @@ export function mountUI() {
   <h3>星绘与导出</h3><p>在星座的地球视角切换「星绘」，图案为原创艺术示意。相机按钮可以导出纯净画面、科学标注或探索海报，最高 3840 × 2160。图片只包含三维场景和选定的题注。</p>
   <h3>时间与卫星</h3><p>太阳系默认按当前 UTC 时刻近似定位，可通过「行星位置」更改。右侧选择速度、正向或反向，再按播放。进入行星特写后，选择「卫星轨道」并指向卫星即可查看资料。系外行星仅按相对时间演示。</p>
   <h3>科教工具</h3><p>「行星对比」可同时查看 2 至 5 颗行星，切换「轨道分析」可拖动公转进度。顶栏「科普导览」有三条可暂停的路线。在地球或太阳特写里点「内部结构」进入分层模型。「导入 GLB」仅支持内嵌资源的本地模型，切换模型后需重新选择文件。</p>
-  <p>需要更新系外行星目录时，打开「搜索与收藏」中的「星表更新」。可主动检查 GitHub 上的快照，也可导入本地文件。安装前请核对日期和校验值。</p>
+  <p>需要更新系外行星目录时，打开「搜索与收藏」中的「版本与星表」。可主动检查 GitHub 上的快照，也可导入本地文件。安装前请核对日期和校验值。</p>
   <h3>鼠标与键盘</h3><p>左键拖动旋转，右键拖动平移，滚轮缩放。触屏可单指旋转、双指缩放或平移。</p>
-  <p>方向键旋转，＋ / − 缩放，R 复位，F 全屏，Esc 退出全屏或返回上一级。相机图标仅保存三维画面。</p>`,
+  <p>方向键旋转，＋ / − 缩放，R 复位，F 全屏，Esc 退出全屏或返回上一级。相机图标可导出 PNG 或录制无声 WebM，均不包含摄像头画面。</p>`,
     );
   $('sources').onclick = () =>
     dialog(
@@ -308,7 +308,7 @@ export function mountUI() {
   <p>天区边界和归属计算来自 <a href="/catalog/sky-boundaries.txt" target="_blank" rel="noopener">Astronomy Engine · MIT</a>，独立于星座连线。</p>
   <h3>深空天体</h3><p>位置与编号改编自 OpenNGC © Mattia Verga（CC BY-SA 4.0）。距离与亮度参考 NASA 哈勃梅西耶目录及摄影指南表 4。近景由程序生成，颜色和内部结构为示意。<a href="/catalog/deep-space.txt" target="_blank" rel="noopener">逐项来源与许可说明</a></p>
   <h3>系外行星</h3><p>宿主和已确认行星取自 <a href="https://doi.org/10.26133/NEA13" target="_blank" rel="noopener">NASA Exoplanet Archive · PSCompPars</a>，由加州理工学院运营。按宿主名称分组，距离缺失的记录不绘制在三维银河中。<a href="/catalog/exoplanets.txt" target="_blank" rel="noopener">数据处理与署名</a></p>
-  <p>多星系统只绘制目标宿主与已归档行星。恒星颜色参考温度，行星表面和方位均为想象示意。轨距和部分偏心率经过压缩。公转按已知周期比例加速，缺少有效周期的行星静止。每个系统可查各项参数的原始出处和估算标记。</p>
+  <p>Kepler-16 展示双星绕质心运动，其他多星系统只绘制目标宿主与已归档行星。恒星颜色参考温度，行星表面和方位均为想象示意。沉浸展示会压缩轨距和部分偏心率。公转按已知周期比例加速，缺少有效周期的行星静止。每个系统可查各项参数的原始出处和估算标记。</p>
   <h3>太阳系</h3><p><a href="/solar/credits.txt" target="_blank" rel="noopener">Solar System Scope / INOVE · CC BY 4.0</a> 提供表面贴图。轨道参数参考 NASA/JPL。三维轨道距离经压缩，星体放大。<a href="/solar/satellites.txt" target="_blank" rel="noopener">21 颗天然卫星</a>使用简化轨道。<a href="/catalog/science-models.txt" target="_blank" rel="noopener">天体内部与探测器模型</a>用于教学示意。</p>
   <h3>手势与其他模型</h3><p><a href="/vision/NOTICE.txt" target="_blank" rel="noopener">Google MediaPipe</a> 在设备本地识别单手。聚变核心和卫星是概念模型，锂原子中的电子轨道为教学示意。手掌全息图、模型封面与背景星云为 AI 绘制的示意美术，不代表观测数据。</p>`,
     );

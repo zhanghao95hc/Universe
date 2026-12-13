@@ -11,7 +11,7 @@ export function createCatalogDialog(logbook) {
   logbook.querySelector('#logbookClose').before(trigger);
   const dialog = document.createElement('dialog');
   dialog.id = 'catalogDialog';
-  dialog.setAttribute('aria-label','系外行星星表更新');
+  dialog.setAttribute('aria-label','版本与星表');
   dialog.innerHTML = `
     <div><small>PSCompPars ／ NASA Exoplanet Archive</small><button id="updateClose">关闭</button></div>
     <h2>Universe ${version}</h2>

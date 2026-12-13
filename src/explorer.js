@@ -93,7 +93,12 @@ export function describeWorld(host, focus) {
         record.au != null ? '轨道半长轴 ' + metric(record, 'au', 'AU') : null,
         record.temp != null ? '平衡温度 ' + metric(record, 'temp', 'K') : null,
       ]
-    : [host.snum > 1 ? '多星系统仅展示目标宿主' : 'NASA 系外行星档案', '轨道与外观为示意'];
+    : [
+        host.name === 'Kepler-16'
+          ? (focus ? '双星系统 · 主星 A' : '双星绕质心 · 橙色为伴星 B')
+          : host.snum > 1 ? '多星系统仅展示目标宿主' : 'NASA 系外行星档案',
+        '轨道与外观为示意',
+      ];
   $('infoCard').replaceChildren(
     textNode('b', summary.filter(Boolean).join(' · ')),
     textNode('p', notes.filter(Boolean).join(' · ')),

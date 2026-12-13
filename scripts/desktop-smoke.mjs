@@ -146,6 +146,10 @@ try {
   assert.match(await text('#periodNote'), /周期/);
   await click('#back');
   await wait('#scene[data-view="overview"]');
+  await search('Kepler-16');
+  assert.match(await text('#infoCard'), /双星绕质心/);
+  await click('#back');
+  await wait('#scene[data-view="overview"]');
   await search('TRAPPIST-1 e');
   await page.waitForFunction(() => document.querySelector('#sceneTitle').innerText.includes('TRAPPIST-1 e'));
   await click('#facts');
