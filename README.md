@@ -4,7 +4,7 @@
 
 **[下载最新桌面版](https://github.com/zhanghao95hc/Universe/releases/latest)** · [选择 Windows 或 Mac 版本](#桌面版)
 
-> 2.0.0 源码已加入[行星分析、卫星轨道与科普导览](#行星分析与科普导览)，支持[独立更新系外行星星表](#星表更新)。下方的 v1.0.0 下载链接对应早期版本，不含星座和新缩放手势。
+> 2.0.1 修复了桌面端「科教模型」的 SVG 封面显示问题。可查看[行星分析、卫星轨道与科普导览](#行星分析与科普导览)和[独立更新系外行星星表](#星表更新)。
 
 ![Universe 银河全景，包含太阳系、Kepler-747 与 MOA-2011-BLG-293L 的入口，以及单手操作和取景刻度](docs/images/galaxy-overview.jpg)
 
@@ -16,14 +16,14 @@
 
 按设备下载一个安装包即可，无需另装 Node.js 或启动服务器。星图、摄像头手势、模型导入和本机截图均可离线运行。查阅外部论文链接需要联网。
 
-| 设备 | v1.0.0 直接下载 | 打开方式 |
+| 设备 | v2.0.1 直接下载 | 打开方式 |
 | --- | --- | --- |
-| Windows 10 / 11 x64 | [安装版 EXE](https://github.com/zhanghao95hc/Universe/releases/download/v1.0.0/Universe-1.0.0-Windows-x64-Setup.exe) | 双击安装，之后从开始菜单启动 Universe |
-| Windows 10 / 11 x64 免安装 | [免安装版 ZIP](https://github.com/zhanghao95hc/Universe/releases/download/v1.0.0/Universe-1.0.0-Windows-x64.zip) | 完整解压后打开 `Universe/Universe.exe`，请保留同目录文件 |
-| Apple 芯片 Mac，macOS 13 及以上 | [Apple 芯片版 ZIP](https://github.com/zhanghao95hc/Universe/releases/download/v1.0.0/Universe-1.0.0-macOS-arm64.zip) | 在 Mac 上解压，将 Universe.app 拖入「应用程序」 |
-| Intel Mac，macOS 13 及以上 | [Intel 版 ZIP](https://github.com/zhanghao95hc/Universe/releases/download/v1.0.0/Universe-1.0.0-macOS-x64.zip) | 在 Mac 上解压，将 Universe.app 拖入「应用程序」 |
+| Windows 10 / 11 x64 | [安装版 EXE](https://github.com/zhanghao95hc/Universe/releases/download/v2.0.1/Universe-2.0.1-Windows-x64-Setup.exe) | 双击安装，之后从开始菜单启动 Universe |
+| Windows 10 / 11 x64 免安装 | [免安装版 ZIP](https://github.com/zhanghao95hc/Universe/releases/download/v2.0.1/Universe-2.0.1-Windows-x64.zip) | 完整解压后打开 `Universe/Universe.exe`，请保留同目录文件 |
+| Apple 芯片 Mac，macOS 13 及以上 | [Apple 芯片版 ZIP](https://github.com/zhanghao95hc/Universe/releases/download/v2.0.1/Universe-2.0.1-macOS-arm64.zip) | 在 Mac 上解压，将 Universe.app 拖入「应用程序」 |
+| Intel Mac，macOS 13 及以上 | [Intel 版 ZIP](https://github.com/zhanghao95hc/Universe/releases/download/v2.0.1/Universe-2.0.1-macOS-x64.zip) | 在 Mac 上解压，将 Universe.app 拖入「应用程序」 |
 
-[查看 v1.0.0 发布说明](https://github.com/zhanghao95hc/Universe/releases/tag/v1.0.0) · [下载 SHA-256 校验值](https://github.com/zhanghao95hc/Universe/releases/download/v1.0.0/SHA256SUMS.txt)
+[查看 v2.0.1 发布说明](https://github.com/zhanghao95hc/Universe/releases/tag/v2.0.1) · [下载 SHA-256 校验值](https://github.com/zhanghao95hc/Universe/releases/download/v2.0.1/SHA256SUMS.txt)
 
 Windows 版未使用发行商证书签名。Mac 版使用 ad-hoc 签名，未经 Apple 公证。如果 macOS 提示无法验证开发者，请先核实文件来源和校验值，再按 [Apple 的打开说明](https://support.apple.com/zh-cn/102445) 操作。macOS 包含框架符号链接，应直接将原始 ZIP 传到 Mac 解压。
 
@@ -31,7 +31,7 @@ Windows 版未使用发行商证书签名。Mac 版使用 ad-hoc 签名，未经
 
 ### 从源码打包
 
-构建端需 Node.js 24、Python 3.9+ 和 curl。以下命令可在 Windows x64 上生成两个平台的程序。首次运行会下载并校验 Electron 45.7.0 和各平台打包工具。应用资源在 `.build/app/` 暂存，安装包、免安装包和校验文件按版本输出到 `release/v2.0.0/` 等子目录。这两个目录均由 Git 忽略。
+构建端需 Node.js 24、Python 3.9+ 和 curl。以下命令可在 Windows x64 上生成两个平台的程序。首次运行会下载并校验 Electron 45.7.0 和各平台打包工具。应用资源在 `.build/app/` 暂存，安装包、免安装包和校验文件按版本输出到 `release/v2.0.1/` 等子目录。这两个目录均由 Git 忽略。
 
 ```powershell
 npm ci

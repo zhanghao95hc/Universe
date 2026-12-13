@@ -5,6 +5,15 @@ import { loadExoplanets } from '../src/exo-data.js';
 
 const { home, allowedPermission, assetName, sourceLink } = policy;
 
+test('desktop returns decodable MIME types for model covers and textures', () => {
+  for (const [extension, mime] of Object.entries({
+    svg: 'image/svg+xml',
+    webp: 'image/webp',
+    jpg: 'image/jpeg',
+    png: 'image/png',
+  })) assert.equal(policy.types[extension], mime);
+});
+
 test('desktop protocol serves the entry point and bundled assets only', () => {
   const files = new Set(['index.html', 'vision/hand_landmarker.task', 'catalog/hyg-v41.bin']);
   assert.equal(assetName(home, files), 'index.html');
