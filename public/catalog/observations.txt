@@ -41,3 +41,13 @@ Kepler-16 binary parameters from Doyle et al. (2011) and published tables
 https://iopscience.iop.org/article/10.1088/2041-8205/767/2/L38/pdf#page=2
 https://academic.oup.com/mnras/article/511/3/3561/6515255
 Two-body barycentric illustration, shared plane, arbitrary orientation and epoch.
+
+4. Hubble observation comparisons (JPEG bytes served from .webp URLs, offline).
+M1, Crab Nebula. NASA, ESA, J. Hester and A. Loll (Arizona State University).
+https://science.nasa.gov/image-detail/8x10-ai-15/
+https://science.nasa.gov/wp-content/uploads/2023/04/crab-nebula-mosaic-jpg.webp
+M42, Orion Nebula. NASA, ESA, M. Robberto (Space Telescope Science Institute/ESA)
+and the Hubble Space Telescope Orion Treasury Project Team.
+https://science.nasa.gov/image-detail/orion-nebula-xlarge_web/
+https://science.nasa.gov/wp-content/uploads/2023/04/orion-nebula-xlarge_web-jpg.webp
+No agency affiliation or endorsement. The adjacent 3D models are illustrative.

@@ -5,7 +5,7 @@ import './hand-deck.css';
 
 // Only opt in non-destructive controls. Never dwell on downloads, external links,
 // data installation, camera permissions or actions which erase user data.
-const allowed = '#measureClose,#lab button,#tourMenu button,#logbookClose,#logbookFavorites,#logbookExplore,#logbookHistory,#logbookSave,.lb-go,.ef-close,#exoFacts button,#posterClose,#posterArt,#posterClean,#posterScience,#handDeck button';
+const allowed = '#observation button,#vantageClose,#measureClose,#lab button,#tourMenu button,#logbookClose,#logbookFavorites,#logbookExplore,#logbookHistory,#logbookSave,.lb-go,.ef-close,#exoFacts button,#posterClose,#posterArt,#posterClean,#posterScience,#handDeck button';
 export function createDeck(host, activate) {
   const get = id=>document.getElementById(id);
   const toggle=document.createElement('button');

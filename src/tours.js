@@ -58,7 +58,7 @@ export function createTours({go, busy, host, start}) {
     bar.querySelector('i').style.width = '0%';
     prev.disabled = i === 0;
     next.textContent = i === journey.stops.length-1 ? '完成' : '下一站';
-    go(entry);
+    go(structuredClone(entry));
     audio.play(title,body);
   }
   function tick() {
@@ -69,23 +69,22 @@ export function createTours({go, busy, host, start}) {
     if (!paused && !blocked && elapsed>=duration && (!audio.busy() || elapsed>duration+45000)) jump(index+1);
     else bar.querySelector('i').style.width = Math.min(100,elapsed/duration*100)+'%';
   }
+  function begin(route){
+    if(busy() || !route?.stops.length)return;
+    menu.close();end();start?.();
+    const seconds=+menu.querySelector('select').value;
+    duration=(seconds||12)*1000;
+    journey=route;
+    bar.hidden=false;
+    pause(!seconds);
+    jump(0);
+    timer=setInterval(tick,100);
+  }
   for (const [i,route] of routes.entries()) {
     const choice = document.createElement('button');
     choice.dataset.route = i;
     choice.innerHTML = '<strong>0'+(i+1)+'</strong><div><b>'+route.name+'</b><p>'+route.subtitle+'</p></div><small>'+route.stops.length+' 站 ›</small>';
-    choice.onclick = () => {
-      if (busy()) return;
-      menu.close();
-      end();
-      start?.();
-      const seconds = +menu.querySelector('select').value;
-      duration = (seconds || 12) * 1000;
-      journey = route;
-      bar.hidden = false;
-      pause(!seconds);
-      jump(0);
-      timer = setInterval(tick,100);
-    };
+    choice.onclick = () => begin(route);
     menu.append(choice);
   }
   open.onclick = () => {
@@ -97,5 +96,5 @@ export function createTours({go, busy, host, start}) {
   prev.onclick = () => jump(index-1);
   play.onclick = () => pause(!paused);
   get('tourExit').onclick = end;
-  return { end, pause, dispose() { host.removeEventListener('pointermove',interrupt); end(); audio.dispose();bar.remove(); menu.remove(); open.remove(); } };
+  return { begin,end, pause, dispose() { host.removeEventListener('pointermove',interrupt); end(); audio.dispose();bar.remove(); menu.remove(); open.remove(); } };
 }

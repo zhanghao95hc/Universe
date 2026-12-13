@@ -28,6 +28,9 @@ import { coverageLayer, sampleRegion } from './coverage.js';
 import { createLogbook } from './logbook.js';
 import { createStreaks } from './flight-light.js';
 import { captureScene } from './scene-capture.js';
+import {observatory} from './observatory.js';
+import {crossScale} from './expedition.js';
+import {recorder} from './recording.js';
 import { createPoster } from './poster.js';
 import { createLab } from './lab.js';
 import { createCatalogDialog } from './catalog-dialog.js';
@@ -168,6 +171,17 @@ export function createStudio({ onView, report, notify, cancelAim }) {
   const invalidate = () => {
     dirty = true;
   };
+  const recording=recorder(canvas,host,notify,invalidate);
+  const observe=observatory(host,notify,target=>{
+    renderer.render(scene,eye);
+    const s=Math.min(target.width/canvas.width,target.height/canvas.height);
+    const w=canvas.width*s,h=canvas.height*s;
+    const ctx=target.getContext('2d');
+    ctx.clearRect(0,0,target.width,target.height);
+    ctx.drawImage(canvas,(target.width-w)/2,(target.height-h)/2,w,h);
+    invalidate();
+  });
+  let bodyPin=null;
   const coverage = coverageLayer(invalidate);
   const deep = createDeepLayer(activate, invalidate);
   const deck = createDeck(host,activate);
@@ -230,7 +244,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     start: remember,
     busy:() => !!passage || !!flight || skyPending || (mode === 'sky' && sky.flying),
     go(entry) {
-      if (entry.mode==='sky' && mode==='sky' && entry.id===sky.snapshot().id && entry.depth!==sky.snapshot().depth) {
+      if (!entry.sky && entry.mode==='sky' && mode==='sky' && entry.id===sky.snapshot().id && entry.depth!==sky.snapshot().depth) {
         sky.action(entry.depth ? 'sky:depth' : 'sky:earth');
         return;
       }
@@ -238,6 +252,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
       if (entry.split && mode === entry.mode && model) $('separate').click();
     },
   });
+  logbook.dialog.addEventListener('routeplay',event=>tours.begin(event.detail));
   const parentOf = (moon) => solar?.bodies.find(body => body.id === moon?.parentId);
   const isGroup = () => showMoons && !!focus && !focus.parentId;
   const bodyById = (asset,id) => asset.bodies?.find(b => b.planet?.name === id || b.id === id)
@@ -445,7 +460,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     }
     if (model && fraction > 0) entry.explode = fraction;
     if (includeCamera) {
-      entry.display = readDisplay($);
+      entry.display = {...readDisplay($),gaia:instruments.gaiaOn()};
       if (mode==='overview' && region.anchor) entry.lock = {point:region.anchor.point.toArray(),id:region.anchor.id};
       const zoom = standard / Math.max(1e-8, eye.position.distanceTo(orbit.target));
       entry.camera = { eye: eye.position.toArray(), target: orbit.target.toArray(), zoom };
@@ -494,6 +509,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     } else return notify('该位置已不可用');
     if (entry.display) {
       restoreDisplay($,entry.display);
+      if(typeof entry.display.gaia==='boolean' && instruments.gaiaOn()!==entry.display.gaia)$('gaiaToggle').click();
       refresh();
       timeline.refresh();
     }
@@ -545,6 +561,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     system = destination;
     date = null;
     priorStar = null;
+    bodyPin=null;
     selected = null;
     locked = false;
     assembly = null;
@@ -628,6 +645,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     onView(view);
     timeline.present(solar,focus);
     instruments.present(view);
+    observe.present(view,deepTarget);
     lab.update(mode === 'solar' ? snapshot(false) : null);
     explorer.update(view);
     $('dateButton').hidden = mode !== 'solar' || !!system || !!focus;
@@ -778,6 +796,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
   }
   function activate(id, hand = false) {
     if (passage) return;
+    if(id==='observe')return $('observe').click();
     if (id==='handQuick') return deck.toggle.click();
     if (id.startsWith('cluster:')) return deck.cluster(neighbors);
     if (['tourNext','tourPrev','tourPause','tourExit'].includes(id)) return $(id).click();
@@ -795,7 +814,15 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     if (id === 'openCore' && !$('openCore').hidden) {
       const place = snapshot();
       if (!place) return notify('请等待镜头停稳');
-      setView(focus.id+'-core',null,false,null,null,null,{coreReturn:{place,previousMap,returnTo}});
+      const core=focus.id+'-core';
+      const transition=()=>setView(core,null,false,null,null,null,{coreReturn:{place,previousMap,returnTo}});
+      if(reduce.matches)transition();
+      else {
+        const direction=eye.position.clone().sub(orbit.target).normalize();
+        const center=focus.mesh.position.clone();
+        const position=direction.multiplyScalar(focus.radius*1.28).add(center);
+        moveTo({center,position},true,transition);
+      }
       return;
     }
     if (id === 'systemView' && solar) {
@@ -1054,6 +1081,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     canvas.style.cursor = 'grab';
   }
   function clearRegion(handOnly = false) {
+    bodyPin=null;
     if (handOnly === true && region.anchor?.manual) {
       region.cancelPreview();
       return;
@@ -1066,6 +1094,10 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     reticle.hidden = true;
   }
   function pointRegion(x, y, hit, manual = false) {
+    if(solar && !focus){
+      bodyPin=hit && bodyById(solar,hit.id)?{id:hit.id,time:performance.now()}:null;
+      return false;
+    }
     if (mode !== 'overview' || flight || passage) return false;
     // Moving across the disk to reach a control must not select the
     // patch immediately above the scale or underneath the directory.
@@ -1133,6 +1165,15 @@ export function createStudio({ onView, report, notify, cancelAim }) {
       const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 100 : 1;
       sky.zoom(Math.exp(T.MathUtils.clamp(e.deltaY * unit * 0.0018, -0.75, 0.75)));
       return;
+    }
+    if(solar && e.deltaY && (e.target===canvas || e.target.closest('.target'))){
+      if(!focus){
+        const box=canvas.getBoundingClientRect();
+        const x=(e.clientX-box.left)/box.width,y=(e.clientY-box.top)/box.height;
+        pointRegion(x,y,pick(x,y));
+      }
+      e.preventDefault();e.stopPropagation();
+      return zoom(Math.exp(T.MathUtils.clamp(e.deltaY*(e.deltaMode? .04:.0016),-.7,.7)));
     }
     if (mode !== 'overview' || explorer.isOpen() || e.target.closest('#navigator')) return;
     e.preventDefault();
@@ -1292,8 +1333,17 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     tours.pause();
     if (mode === 'sky') return sky.zoom(factor);
     if (flight || passage) return;
+    if (mode==='overview' && factor<1)lockRegion();
+    if(solar && !focus && bodyPin && factor<1 && performance.now()-bodyPin.time<1700){
+      const target=bodyPin.id;
+      bodyPin=null;
+      return activate(target);
+    }
+    const next=crossScale({mode,zoom:motion.value,anchor:field.anchorId,valid:atlas?.hosts.has(field.anchorId),
+      focus:focus?.id,group:isGroup(),system,factor,distance:eye.position.distanceTo(orbit.target),minimum:orbit.minDistance});
+    if(next && (mode!=='overview'||region.anchor))return activate(next);
+    if(factor>1)bodyPin=null;
     if (mode === 'overview') {
-      if (factor < 1) lockRegion();
       if (!motion.active) clearMapAim();
       resetArc = null;
       motion.by(factor);
@@ -1312,7 +1362,8 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     if (mode === 'sky') return sky.transform(type, dx, dy);
     if (flight || passage) return;
     if (!dx && !dy) return;
-    if (mode === 'overview' && type === 'zoom') lockRegion();
+    if(type!=='zoom')bodyPin=null;
+    if (mode === 'overview' && type === 'zoom' && dy<0) lockRegion();
     if (type === 'zoom') return zoom(Math.exp(dy * (mode === 'overview' ? 7.5 : 3.2)));
     if (mode === 'overview') clearRegion();
     if (type === 'open') {
@@ -1342,10 +1393,10 @@ export function createStudio({ onView, report, notify, cancelAim }) {
       }
       const control = explorer.pick(x * w, y * h);
       if (control || explorer.isOpen()) return control;
-      if (!$('tourBar').hidden || !$('openCore').hidden || !$('openMoons').hidden || coreReturn) {
+      if (!$('observe').hidden || !$('tourBar').hidden || !$('openCore').hidden || !$('openMoons').hidden || coreReturn) {
         const box = host.getBoundingClientRect();
         const node = document.elementFromPoint(box.left+x*w,box.top+y*h)?.closest('button');
-        if (node?.matches('#bodyActions button, #tourBar button, #back') && !node.disabled)
+        if (node?.matches('#bodyActions button, #tourBar button, #back, #observe') && !node.disabled)
           return {id:node.id, name:node.textContent, button:node};
       }
       if (mode === 'overview' && motion.active) return null;
@@ -1502,7 +1553,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
       if (t >= 1) assembly = null;
     }
     if (mode === 'sky') {
-      sky.render(delta, dirty, auto);
+      if(sky.render(delta,dirty,auto))lastDraw=now;
       // A zero-delta sky draw is also used for exports and skips label layout.
       // Redraw once the clock has restarted after a view or visibility change.
       dirty = delta === 0;
@@ -1605,6 +1656,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
   }
   const poster = createPoster({
     notify,
+    record:recording.start,
     capture(width,height) {
       try {
         return captureScene(renderer,scene,eye,(aspect)=>{
@@ -1671,6 +1723,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
       atlasState = 'ready';
       coverage.load(atlas);
       instruments.load(atlas);
+      observe.load(atlas);
       logbook.setAtlas(atlas);
       lab.setAtlas(atlas);
       catalogs.setAtlas(atlas);
@@ -1696,7 +1749,10 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     }
   }
   requestAtlas();
-  renderer.setAnimationLoop(render);
+  renderer.setAnimationLoop(now=>{
+    render(now);
+    if(!halted && !document.hidden && lastDraw===now)recording.frame(now);
+  });
   return {
     dialogPoint:deck.point,
     setView(...args) {
@@ -1749,6 +1805,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
       catalogs.dispose();
       actions.remove();
       poster.dispose();
+      recording.dispose();observe.dispose();
       streaks.dispose();
       deep.dispose();
       host.removeEventListener('wheel', wheel, true);

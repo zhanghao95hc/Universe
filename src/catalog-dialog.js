@@ -1,10 +1,12 @@
+import {version} from '../package.json';
+import {newer} from './expedition.js';
 import { checkUpdate } from './catalog-store.js';
 import { archiveURL, catalogSlot, maxDownload, readLimited } from './catalog-store.js';
 import { decodeExoplanets } from './exo-data.js';
 
 export function createCatalogDialog(logbook) {
   const trigger = document.createElement('button');
-  trigger.textContent = '星表更新';
+  trigger.textContent = '版本与星表';
   trigger.id = 'openCatalogUpdate';
   logbook.querySelector('#logbookClose').before(trigger);
   const dialog = document.createElement('dialog');
@@ -12,6 +14,9 @@ export function createCatalogDialog(logbook) {
   dialog.setAttribute('aria-label','系外行星星表更新');
   dialog.innerHTML = `
     <div><small>PSCompPars ／ NASA Exoplanet Archive</small><button id="updateClose">关闭</button></div>
+    <h2>Universe ${version}</h2>
+    <div><button id="checkProgram">检查程序版本</button><a href="https://github.com/zhanghao95hc/Universe/releases/latest" target="_blank" rel="noopener">前往正式版下载页 ↗</a></div>
+    <p id="programReport" role="status">点击后只读取 GitHub 正式版编号，不自动安装。</p>
     <h2>系外行星星表</h2>
     <p id="archiveVersion"></p>
     <p>仅在点击检查时向 Universe 的 GitHub 仓库请求星表。也可导入本机的 exoplanets.json.gz 文件。更新只保存在这台设备。</p>
@@ -22,6 +27,18 @@ export function createCatalogDialog(logbook) {
     <button id="applyArchive" hidden>安装并重新加载</button>`;
   const $ = id => dialog.querySelector('#'+id);
   const status = $('archiveReport'), apply = $('applyArchive'), revert = $('revertArchive');
+  $('checkProgram').onclick=async()=>{
+    const check=$('checkProgram'),out=$('programReport');
+    check.disabled=true;
+    out.textContent='正在检查版本…';
+    try{
+      const res=await fetch('https://api.github.com/repos/zhanghao95hc/Universe/releases/latest',{signal:AbortSignal.timeout(12000),credentials:'omit',redirect:'error'});
+      if(!res.ok)throw Error();
+      const release=await res.json();
+      out.textContent=(newer(release.tag_name,version)?'可下载新版本 ':'当前程序已达到或高于正式版 ')+release.tag_name;
+    }catch{out.textContent='暂时无法检查，可打开下载页手动查看。';}
+    finally{check.disabled=false;}
+  };
   let atlas, controller, pending, saving = false;
   const reset = () => {
     controller?.abort();

@@ -12,7 +12,7 @@ const { version } = JSON.parse(await readFile(new URL('../package.json', import.
 const profile = await mkdtemp(path.resolve('.build/cover-test-'));
 const app = await electron.launch({
   executablePath: exe==='--runtime' ? createRequire(import.meta.url)('../.build/runtime/node_modules/electron') : path.resolve(exe),
-  args: [...(appPath?[path.resolve(appPath)]:[]), '--user-data-dir=' + profile, '--no-first-run', '--enable-unsafe-swiftshader',...(process.env.CI?['--use-angle=swiftshader']:[])],
+  args: [...(appPath?[path.resolve(appPath)]:[]), '--user-data-dir=' + profile, '--no-first-run', '--enable-unsafe-swiftshader',...(process.env.CI?['--use-gl=angle','--use-angle=swiftshader','--ignore-gpu-blocklist']:[])],
   timeout: 90000,
 });
 try {
@@ -21,6 +21,8 @@ try {
     const w=BrowserWindow.getAllWindows()[0];
     if(w.isMaximized())w.unmaximize();
     w.setContentSize(1440,900);
+    const width=w.getContentSize()[0];
+    if(width<1300)w.webContents.setZoomFactor(width/1440);
   });
   page.setDefaultTimeout(60000);
   console.log('Native viewport',await page.evaluate(()=>[innerWidth,innerHeight]));
@@ -28,7 +30,29 @@ try {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.waitForSelector('#systemsLink:enabled',{state:'attached'});
+  await page.waitForSelector('#systemsLink:enabled,#renderError:not([hidden])',{state:'attached'});
+  assert.deepEqual(await app.evaluate(({ app }) => [app.getVersion(), app.isPackaged]), [version, !appPath]);
+  const unavailable=await page.locator('#renderError').isVisible();
+  console.log('WebGL ready',!unavailable,'reason',await page.locator('#renderError').getAttribute('data-reason'));
+  if(unavailable){
+    const hasContext=await page.evaluate(()=>!!document.createElement('canvas').getContext('webgl2'));
+    if(hasContext || process.platform!=='darwin' || !process.env.CI)throw Error('3D initialization failed');
+    console.warn('::warning::No WebGL2 in macOS VM. Checking native offline resources. Chrome covers model interaction separately.');
+    const assets=await page.evaluate(async()=>{
+      const catalog=await (await fetch('/catalog/gaia/index.json')).json();
+      const cells=catalog.cells;
+      const tile=await fetch('/catalog/gaia/'+cells[0].key.join('_')+'.bin');
+      if((await tile.arrayBuffer()).byteLength!==cells[0].count*8)throw Error('Gaia');
+      return Promise.all([...document.querySelectorAll('.library .model:nth-child(n+5) .model-art')].map(async element=>{
+        const url=getComputedStyle(element).backgroundImage.split('"')[1];
+        const image=new Image();image.src=url;await image.decode();
+        return [image.naturalWidth,(await fetch(url)).headers.get('content-type')];
+      }));
+    });
+    assert.equal(assets.length,4);
+    for(const [width,type] of assets){assert.equal(width,640);assert.equal(type,'image/webp');}
+    console.log('Native packaged covers and Gaia decoded');
+  }else{
   if(await page.locator('#catalog').isHidden()){
     await page.locator('main .mobile-tabs button[data-pane=display]').click();
   }
@@ -40,7 +64,10 @@ try {
     await page.locator('main .mobile-tabs button[data-pane=models]').click();
   }
   await page.locator('#scienceModels').click();
-  assert.deepEqual(await app.evaluate(({ app }) => [app.getVersion(), app.isPackaged]), [version, !appPath]);
+  const images=await page.evaluate(async()=>Promise.all(['M1','M42'].map(async name=>{
+    const img=new Image();img.src='/observations/'+name+'.jpg';await img.decode();return img.naturalWidth;
+  })));
+  assert(images.every(w=>w>500));
   const cards = page.locator('.library .model:visible .model-art');
   await cards.first().waitFor();
   const covers = await cards.evaluateAll(elements => Promise.all(elements.map(async el => {
@@ -68,8 +95,35 @@ try {
     await page.locator('[data-model="' + id + '"]').click();
     await page.waitForSelector('#scene[data-view="' + id + '"]');
   }
+  // Use a private test location without a platform save dialog. The app's
+  // existing download policy still handles the event first.
+  await app.evaluate(({session},directory)=>{
+    globalThis.testExports=[];
+    session.defaultSession.on('will-download',(event,item)=>{
+      const name=item.getFilename();
+      if(event.defaultPrevented || !/^Universe-[0-9]+\.webm$/.test(name))return;
+      item.setSavePath(directory+(process.platform==='win32'?'\\':'/')+name);
+      item.once('done',(_,state)=>globalThis.testExports.push([state,name,item.getReceivedBytes()]));
+    });
+  },profile);
+  await page.locator('#screenshot').click();
+  await page.locator('#videoStart').click();
+  await page.locator('#stopCapture').waitFor();
+  await page.waitForFunction(()=>Number(document.getElementById('stopCapture').textContent.match(/(\d+) \/ /)?.[1])>=2);
+  await page.locator('#stopCapture').click();
+  let clip;
+  for(let tries=0;tries<100 && !clip;tries++){
+    await page.waitForTimeout(200);
+    clip=await app.evaluate(()=>globalThis.testExports[0]);
+  }
+  assert.equal(clip?.[0],'completed','native recording');
+  const bytes=await readFile(path.join(profile,clip[1]));
+  assert.equal(bytes.toString('hex',0,4),'1a45dfa3');
+  assert(bytes.length>1024);
+  console.log('Native WebM saved',bytes.length);
   assert.deepEqual(errors, []);
   console.log('Universe', version, 'packaged covers decoded and models opened', covers);
+  }
 } catch(error){
   const page=app.windows()[0];
   if(page) {

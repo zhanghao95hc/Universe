@@ -33,7 +33,7 @@ const security = {
     "script-src 'self' 'wasm-unsafe-eval'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' blob: data:",
-    "connect-src 'self' blob: data: https://raw.githubusercontent.com/zhanghao95hc/Universe/main/public/catalog/exoplanets.json.gz",
+    "connect-src 'self' blob: data: https://raw.githubusercontent.com/zhanghao95hc/Universe/main/public/catalog/exoplanets.json.gz https://api.github.com/repos/zhanghao95hc/Universe/releases/latest",
     "font-src 'self'",
     "media-src 'self' blob:",
     "base-uri 'none'",
@@ -79,17 +79,18 @@ function configureSession(ses) {
     } else reply(true);
   });
   ses.on('will-download', (event, item, contents) => {
+    const extension={ 'image/png':'png','video/webm':'webm','application/json':'json' }[item.getMimeType()];
     if (
       contents !== mainWindow?.webContents ||
       !item.getURL().startsWith('blob:') ||
-      item.getMimeType() !== 'image/png'
+      !extension || !item.getFilename().toLowerCase().endsWith('.'+extension)
     ) {
       event.preventDefault();
       return;
     }
     item.setSaveDialogOptions({
-      title: '保存三维画面',
-      filters: [{ name: 'PNG', extensions: ['png'] }],
+      title: '保存 Universe 文件',
+      filters: [{ name: extension.toUpperCase(), extensions: [extension] }],
     });
   });
 }

@@ -1,0 +1,32 @@
+#observe,#stopCapture{position:absolute;z-index:7;left:var(--gap);bottom:70px;font-size:13px;padding:9px 14px;color:#93faff;background:#062030eb;border:1px solid #24798c;border-radius:6px}
+#stopCapture{left:50%;transform:translateX(-50%);bottom:14px;color:#ffcabf;background:#461826e6;border-color:#bc4e53}
+#scene:has(#navigator:not([hidden]),#tourBar:not([hidden])) #observe{display:none}
+#scene[data-view=catalog] #observe{bottom:135px}
+#vantage,#observation{width:min(1150px,92vw);color:#eefaff;border:1px solid #2e778f;background:linear-gradient(130deg,#092334,#04101d);padding:26px;border-radius:12px}
+:is(#vantage,#observation) button{float:right}
+:is(#vantage,#observation) :is(button,select),#videoStart,#logbook #personal button,#logbook .add-stop{font-size:13px;padding:8px 12px;background:#082538;color:#c4f8ff;border:1px solid #255876;border-radius:5px;margin-right:6px}
+#vantage select{margin-top:14px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-block:22px 14px}
+.pair figure{margin:0;min-width:0}
+.pair figcaption{color:#a5dbef;font-size:14px;margin-bottom:12px}
+#scene dialog .pair :is(canvas,img){width:100%;height:auto;position:static;cursor:default;background:#020716;border-radius:5px;display:block;object-fit:contain}
+#scene #observation .pair :is(canvas,img){aspect-ratio:86/62}
+:is(#vantage,#observation) :is(p,a){font-size:13px;line-height:1.7;color:#abcedf}
+#yearTrack{width:100%;min-width:0;accent-color:#31d9ed;cursor:ew-resize}
+#logbook #personal{margin:12px 22px 4px;font-size:13px}
+#personal ol{list-style:decimal inside;max-height:145px;overflow:auto;padding:0;color:#96c7d8}
+#personal li{margin:4px 0}
+#personal li input{height:32px;margin:0 6px;width:39%}
+#personal p{line-height:1.8;margin-top:8px;color:#afdeef}
+#personal summary{cursor:pointer;color:#ffc67c;margin-bottom:10px}
+#logbook .lb-row .add-stop{white-space:nowrap}
+#scene:is([data-view=solar],[data-view=deep]) #observe{top:18px;bottom:auto;left:auto;right:20px}
+#scene[data-view=solar] #observe{right:137px}
+#scene:is([data-view=solar],[data-view=deep]) #observe:is(:hover,.aimed){border-color:#4ef8ff;color:#fff}
+@media(min-width:1051px){
+  #app main .right .controls{flex:1 0 auto;min-height:max-content}
+  #app main .right .control-body{flex:1 0 auto}
+  #app main .right .control-body>*{flex-shrink:0}
+  #app main .right:has(#timeline:not([hidden])) .library .model{min-height:clamp(42px,5.9vh,72px)}
+  #app main .right:has(#timeline:not([hidden])) .control-body{gap:3px}
+}

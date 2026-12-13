@@ -34,3 +34,8 @@ https://support.apple.com/zh-cn/102445
 请将计算值与同目录 SHA256SUMS.txt 中对应文件的值逐字核对。
 Windows PowerShell    Get-FileHash -Algorithm SHA256 -LiteralPath "文件路径"
 macOS 终端            shasum -a 256 "文件路径"
+
+Universe 3.0
+工作区可切换探索、教学、研究。按 I 切换沉浸视图。
+搜索与收藏中可创建个人导览路线、导入或导出 JSON 档案、手动检查正式版。
+相机图标可导出 PNG 或录制最长 120 秒的无声 WebM，只保留三维画面。

@@ -19,7 +19,7 @@ const labels = {
 };
 const quality = ['1080p', '2K', '4K'];
 
-export function createPoster({ capture, describe, notify }) {
+export function createPoster({ capture, describe, notify, record }) {
   const dialog = document.createElement('dialog');
   dialog.id = 'poster';
   dialog.setAttribute('aria-labelledby', 'posterTitle');
@@ -42,11 +42,13 @@ export function createPoster({ capture, describe, notify }) {
     </div>
     <div class="poster-footer">
       <span id="posterNotice" role="status"></span>
+      <button id="videoStart" title="最长 120 秒，仅录制三维画布，不含摄像头和声音">录制 WebM</button>
       <button id="posterDownload">下载 PNG</button>
     </div>`;
   const $ = (id) => dialog.querySelector('#' + id);
   const canvas = $('posterPreview');
   const download = $('posterDownload');
+  $('videoStart').onclick=()=>{if(!busy){dialog.close();record();}};
   const size = $('posterSize');
   const error = $('posterError');
   const status = $('posterNotice');
@@ -80,6 +82,7 @@ export function createPoster({ capture, describe, notify }) {
   function pending(active) {
     busy = active;
     size.disabled = active;
+    $('videoStart').disabled=active;
     for (const button of controls) button.disabled = active;
     download.disabled = active || !error.hidden;
     status.replaceChildren(

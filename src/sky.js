@@ -669,7 +669,7 @@ function createSky(
       transform('open', delta * 0.021, 0);
       dirty = true;
     }
-    if (!dirty) return;
+    if (!dirty) return false;
     drawView();
     if (delta !== 0) {
       projectSystems();
@@ -679,6 +679,7 @@ function createSky(
         (Math.tan(angle(resetPose.fov) / 2) / Math.tan(angle(pose.fov) / 2)).toFixed(1) + '×';
       if ($('magnification').textContent !== value) $('magnification').textContent = value;
     }
+    return true;
   }
   return {
     enter,

@@ -67,11 +67,36 @@ try {
   assert.match(await page.title(), /Universe/);
   assert.equal(await text('#sceneTitle'), '银河系');
   assert.equal(await el('vite-error-overlay').count(), 0);
+  await click('#scaleStops [data-aim="range:5"]');
+  await page.waitForFunction(()=>document.getElementById('zoomRail').valueAsNumber===4);
+  await page.keyboard.press('+');
+  assert.equal(await el('#scene').getAttribute('data-view'),'overview');
+  await click('#scaleStops button:first-child');
+  await page.waitForFunction(()=>document.getElementById('zoomRail').valueAsNumber===0);
+  const starTarget=el('#targets .deep-host[data-system="Kepler-747"]');
+  await starTarget.hover();
+  await page.mouse.wheel(0,-65);
+  await wait('#unlockRegion');
+  assert.match(await text('#unlockRegion'),/Kepler-747/);
+  await click('#scaleStops [data-aim="range:5"]');
+  await page.waitForFunction(()=>document.getElementById('zoomRail').valueAsNumber===4);
+  await page.keyboard.press('+');
+  await wait('#scene[data-view=solar]');
+  assert.equal(await text('#sceneTitle'),'Kepler-747');
+  await click('#back');
+  await wait('#scene[data-view=overview]');
+  await click('#scaleStops button:first-child');
   await click('#measureOpen');
   assert.match(await text('#measureResult'), /光年.*pc/);
   await click('#measureClose');
   await click('#catalog');
   await wait('#scene[data-view=catalog]');
+  await click('#observe');
+  await wait('#vantage');
+  await el('#otherPattern').selectOption('UMa');
+  await el('#otherStar').selectOption('exo:Kepler-16');
+  assert.match(await text('#otherName'),/Kepler-16/);
+  await click('#vantageClose');
   await click('#gaiaToggle');
   await page.waitForFunction(()=>/已加载 [1-9]/.test(document.getElementById('gaiaCount').textContent));
   await click('#gaiaToggle');
@@ -170,6 +195,10 @@ try {
   await el('#logbookSearch').press('Enter');
   await wait('#scene[data-view=deep]');
   assert.match(await text('#eyebrow'), /M42/);
+  await click('#observe');
+  await wait('#observation img');
+  assert(await el('#observation img').evaluate(img=>img.naturalWidth>500));
+  await click('#observation button');
   await click('#openLogbook');
   await click('#logbookSave');
   await wait('#logbookRows .lb-go');
@@ -207,6 +236,9 @@ try {
   await wait('#scene[data-view=overview]');
   await click('#solarLink');
   await wait('#scene[data-view=solar]');
+  await el('#yearTrack').focus();
+  await el('#yearTrack').press('Home');
+  await page.waitForFunction(()=>document.querySelector('#timeReadout').textContent.startsWith('1800-01-01'));
   await click('#zoneToggle');
   assert.equal(await el('#scaleMode').inputValue(),'teaching');
   assert.match(await text('#zoneReadout'),/估计/);
@@ -219,7 +251,8 @@ try {
   await checkExport('#posterScience',2560);
   await el('#findPlanet').selectOption('sun');
   await checkExport('#posterClean',3840);
-  await click('#openCore');
+  await el('#scene > canvas').first().hover();
+  for(let i=0;i<5 && await el('#openCore').isVisible();i++)await page.mouse.wheel(0,-620);
   await wait('#scene[data-view="sun-core"]');
   await click('#separate');
   assert.equal(await el('#explode').inputValue(), '100');
@@ -303,11 +336,68 @@ try {
   await el('#logbookSearch').fill('木卫二');
   await el('#logbookSearch').press('Enter');
   assert.match(await text('#sceneTitle'), /木卫二/);
+  const exportFile=async selector=>{
+    const dl=page.waitForEvent('download',{timeout:30000});
+    await click(selector);
+    const file=await dl,chunks=[];
+    for await (const chunk of await file.createReadStream())chunks.push(chunk);
+    return Buffer.concat(chunks);
+  };
+  await click('#openLogbook');
+  await click('#logbookFavorites');
+  await el('.add-stop').first().click();
+  await el('#personal ol input').first().fill('从收藏开始');
+  const backup=await exportFile('#saveProfile');
+  assert.equal(JSON.parse(backup).route[0].note,'从收藏开始');
+  await el('#personalFile').setInputFiles({name:'route.json',mimeType:'application/json',buffer:backup});
+  await page.waitForFunction(()=>document.getElementById('logbookNote').textContent.includes('已合并'));
+  await click('#routePlay');
+  await wait('#tourBar');
+  assert.equal(await text('#tourBar p'),'从收藏开始');
+  await click('#tourExit');
+  await click('#screenshot');
+  await wait('#posterDownload:enabled');
+  await click('#videoStart');
+  await wait('#stopCapture:enabled');
+  await page.waitForFunction(()=>Number(document.querySelector('#stopCapture').textContent.match(/(\d+) \/ /)?.[1])>=2);
+  const clip=await exportFile('#stopCapture');
+  assert.equal(clip.subarray(0,4).toString('hex'),'1a45dfa3');
+  const {Input,BufferSource,ALL_FORMATS,EncodedPacketSink}=await import('mediabunny');
+  const videoFile=new Input({source:new BufferSource(clip),formats:ALL_FORMATS});
+  const track=await videoFile.getPrimaryVideoTrack();
+  assert.equal((await videoFile.getAudioTracks()).length,0);
+  let frames=0;
+  for await(const packet of new EncodedPacketSink(track).packets())if(packet.byteLength)frames++;
+  assert(frames>=3,'Recording must contain multiple frames');
+  videoFile.dispose();
+  const firstFrame=await page.evaluate(async bytes=>{
+    const video=document.createElement('video');
+    video.muted=true;
+    video.src=URL.createObjectURL(new Blob([Uint8Array.from(atob(bytes),c=>c.charCodeAt(0))],{type:'video/webm'}));
+    try{return await new Promise(resolve=>{
+      video.requestVideoFrameCallback(()=>{
+        const canvas=document.createElement('canvas');
+        canvas.width=128;canvas.height=72;
+        const g=canvas.getContext('2d');
+        g.drawImage(video,0,0,128,72);
+        const pixels=g.getImageData(0,0,128,72).data;
+        resolve([video.videoWidth,video.videoHeight,Math.max(...pixels.filter((_,i)=>i%4!==3))]);
+      });
+      video.play().catch(()=>resolve(false));
+      video.onerror=()=>resolve(false);
+      setTimeout(()=>resolve(false),10000);
+    });}finally{URL.revokeObjectURL(video.src);}
+  },clip.toString('base64'));
+  console.log('Decoded WebM width, height, peak RGB',firstFrame);
+  assert(firstFrame[0]>100 && firstFrame[1]>100 && firstFrame[2]>45);
   const openUpdate = async () => {
     await click('#openLogbook');
     await click('#openCatalogUpdate');
   };
   await openUpdate();
+  await page.route('https://api.github.com/repos/zhanghao95hc/Universe/releases/latest',r=>r.fulfill({json:{tag_name:'v3.1.0'},headers:{'access-control-allow-origin':'*'}}));
+  await click('#checkProgram');
+  await page.waitForFunction(()=>document.querySelector('#programReport').textContent.includes('可下载新版本'));
   const archive = readFileSync(new URL('../public/catalog/exoplanets.json.gz', import.meta.url));
   const file = buffer => el('#archiveFile').setInputFiles({name:'catalog.gz',mimeType:'application/gzip',buffer});
   await file(archive.subarray(0,800));
@@ -343,7 +433,7 @@ try {
   await click('#systemsLink');
   await page.waitForFunction(() => document.getElementById('systemsLink').textContent.includes('系统目录'));
   assert.deepEqual(errors, []);
-  console.log('Desktop smoke passed · camera worker, navigation, PNG, moons, models, lab, tours, catalog install and rollback');
+  console.log('Desktop smoke passed · single hand worker, locked zoom, Gaia, HZ, dates, vantage, photos, backup, WebM, PNG, lab, tours and rollback');
 } catch (e) {
   if (page && !page.isClosed()) {
     const {mkdir,writeFile}=await import('node:fs/promises');

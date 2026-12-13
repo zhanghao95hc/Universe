@@ -325,6 +325,7 @@ try {
   studio = createStudio({ onView, report, notify, cancelAim });
 } catch (error) {
   console.error(error);
+  $('renderError').dataset.reason=String(error?.message||error);
   $('renderError').hidden = false;
   for (const b of document.querySelectorAll('button,input,select'))
     if (!b.closest('#renderError,dialog') && !['sources', 'help'].includes(b.id)) b.disabled = true;

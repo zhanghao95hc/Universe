@@ -1,6 +1,7 @@
 import { createElement, Search, Star, History, X, Pencil, Trash2, MapPin } from 'lucide';
 import { createIndex, createRecords, normalizeQuery, visitCounts } from './logbook-data.js';
 import './logbook.css';
+import {createProfile} from './profile.js';
 
 const icon = (shape) => createElement(shape, { 'aria-hidden': 'true', 'stroke-width': 1.7 });
 const modes = {
@@ -90,6 +91,7 @@ export function createLogbook({ snapshot, restore, navigate, notify }) {
     $('logbookNote').textContent =
       text || (book.persisted ? '收藏与记录仅保存在本机' : '存储受限，仅在本次使用时保留');
   };
+  const profile=createProfile(dialog,book,storage,render,note);
   function update(name, data) {
     catalogs[name] = data;
     search = null;
@@ -188,6 +190,11 @@ export function createLogbook({ snapshot, restore, navigate, notify }) {
       link.onclick = () => travel(row);
       link.onfocus = () => select(offset + n);
       node.append(link);
+      if(page==='favorites'){
+        const add=document.createElement('button');
+        add.className='add-stop';add.textContent='加入路线';
+        add.onclick=()=>profile.add(row);node.append(add);
+      }
       if (page === 'favorites')
         node.append(action(Pencil, '重命名 ' + row.name, () => rename(row, node)));
       if (page === 'history') {

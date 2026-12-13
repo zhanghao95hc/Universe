@@ -1,5 +1,6 @@
 import { END_UTC, START_UTC } from './ephemeris.js';
 import './timeline.css';
+import {mountScrub} from './time-scrub.js';
 
 export function createTimeline({ container, playing, invalidate }) {
   const panel = document.createElement('section');
@@ -34,9 +35,11 @@ export function createTimeline({ container, playing, invalidate }) {
   function setText(element, value) {
     if (element.textContent !== value) element.textContent = value;
   }
+  const scrub=mountScrub(panel,playing,changed);
   function refresh() {
     if (!asset || panel.hidden) return;
     const date = asset.getDate?.();
+    scrub.show(asset,date);
     const atEnd = date && (backward ? date.getTime() <= START_UTC : date.getTime() >= END_UTC);
     if (atEnd) playing.checked = false;
     setText(mode, date ? 'UTC' : '相对时间');
@@ -86,6 +89,7 @@ export function createTimeline({ container, playing, invalidate }) {
     refresh,
     dispose() {
       playing.removeEventListener('change', changed);
+      scrub.dispose();
       panel.remove();
     },
   };

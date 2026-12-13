@@ -42,6 +42,7 @@ function sourceLink(url) {
   try {
     const u = new URL(url);
     if (!['http:', 'https:'].includes(u.protocol) || u.username || u.password || u.port) return null;
+    if(u.href==='https://github.com/zhanghao95hc/Universe/releases/latest')return u.href;
     if (!sourceSites.has(u.hostname)) return null;
     u.protocol = 'https:';
     return u.href;

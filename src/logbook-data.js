@@ -196,8 +196,10 @@ export function visitCounts(records) {
   }
   return { systems: systems.size, planets: planets.size, constellations: constellations.size };
 }
+const stable=(k,v)=>v && typeof v==='object' && !Array.isArray(v)
+  ? Object.fromEntries(Object.keys(v).sort().map(name=>[name,v[name]])) : v;
 const identity = (record) =>
-  record.view ? 'view:' + JSON.stringify(record.address) : destinationId(record.address);
+  record.view ? 'view:' + JSON.stringify(record.address,stable) : destinationId(record.address);
 
 export function createRecords(storage, now = Date.now) {
   let persisted = !!storage;

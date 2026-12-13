@@ -1,6 +1,6 @@
 {
   "name": "universe",
-  "version": "2.3.0",
+  "version": "3.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5194",
@@ -16,6 +16,7 @@
     "@fontsource/rajdhani": "^5.3.1",
     "@mediapipe/tasks-vision": "0.10.32",
     "lucide": "^1.61.0",
+    "mediabunny": "1.66.7",
     "three": "^0.186.1"
   },
   "devDependencies": {

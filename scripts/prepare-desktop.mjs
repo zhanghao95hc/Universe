@@ -29,6 +29,8 @@ for (const needed of [
   'catalog/deep-space.txt',
   'catalog/science-models.txt',
   'solar/satellites.txt',
+  'observations/M1.jpg',
+  'observations/M42.jpg',
   'assets/earth-core.webp',
   'assets/sun-core.webp',
   'assets/rover.webp',
