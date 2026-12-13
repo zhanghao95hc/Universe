@@ -42,8 +42,8 @@ const meta = {
 };
 test('PNG 文件名保留中文和分辨率且不含路径、控制符和 Windows 保留字符', () => {
   const filename = posterFileName('../地球\\<>:"/|?*\n\u202e', 'art', 3840);
-  assert.equal(filename, 'NEXUS-地球-探索海报-3840x2160.png');
-  assert.equal(posterFileName('...  ', 'clean', 2560), 'NEXUS-Universe-纯净画面-2560x1440.png');
+  assert.equal(filename, 'Universe-地球-探索海报-3840x2160.png');
+  assert.equal(posterFileName('...  ', 'clean', 2560), 'Universe-Universe-纯净画面-2560x1440.png');
   const long = posterFileName('🪐'.repeat(250), 'science', 1920);
   assert.ok(Buffer.byteLength(long) < 255);
 });

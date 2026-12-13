@@ -691,6 +691,10 @@ export function createStudio({ onView, report, notify, cancelAim }) {
           ' pc</p>';
       }
     }
+    if(solar && !focus && solar.scale!=='display'){
+      $('subtitle').textContent=(date?'UTC 近似位置':'轨道初相示意')+' · '+
+        (solar.scale==='teaching'?'线性轨距，天体放大':'轨距与天体大小等比');
+    }
     const back = $('back');
     back.hidden = !coreReturn && !focus && !['solar','catalog','sky','deep'].includes(mode);
     let parent = headings.overview[1];
@@ -1618,7 +1622,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
         sky: 'HYG 4.1 · Stellarium · Astronomy Engine',
         solar: system ? 'NASA Exoplanet Archive / 轨道与外观示意' : 'NASA/JPL · Solar System Scope / 比例示意',
         local: '本地 GLB',
-      }[mode] || 'NEXUS LAB / 教学示意';
+      }[mode] || 'Universe / 教学示意';
       return {
         name: $('sceneTitle').textContent, mode, source, eyebrow: $('eyebrow').textContent,
         subtitle: mode === 'sky' ? (sky.snapshot().depth ? '三维纵深 · 以太阳为原点' : '地球视角 · J2000') :

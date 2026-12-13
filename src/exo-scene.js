@@ -187,6 +187,12 @@ const fragment = `
       #endif
       rgb = base * (vec3(.095,.12,.15) + illumination * daylight * 1.55);
       rgb += (highTone+.14)*pow(1.-facing,3.6) * (.12 + daylight * .56);
+      // Grazing illumination is strongest along the sunlit limb.
+      float limb = pow(1.-facing,5.) * smoothstep(-.26,.37,lightCos);
+      rgb += mix(vec3(.16,.38,.66),highTone,.5)*limb*.46;
+      #if defined(GIANT) || defined(MIDSIZE)
+        rgb += highTone * pow(1.-abs(lightCos),6.) * (.022+.12*clouds);
+      #endif
       #ifdef HOT
         float veins = pow(max(0.,1.-abs(clouds-.46)*37.),2.);
         rgb += vec3(.82,.109,.011)*veins*(.68+.25*sin(clockPhase*1.3+11.*sphere.y));

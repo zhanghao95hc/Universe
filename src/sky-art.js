@@ -40,7 +40,7 @@ export function drawIllustration(canvas, id) {
     grad.addColorStop(1, c);
     return grad;
   };
-  const fill = color('#f9dfad36', '#8684ff43', '#34a2e72f');
+  const fill = color('#ffe4a34d', '#7379e858', '#26aee139');
   const ink = color('#ffe2ae', '#b5b9ff', '#67cef9');
   for (const { body, detail, gild, transform } of layers) {
     g.save();
@@ -50,6 +50,13 @@ export function drawIllustration(canvas, id) {
     g.fill(shape);
     g.save();
     g.clip(shape);
+    const enamel=g.createRadialGradient(32,24,1,44,36,68);
+    enamel.addColorStop(0,'#ffe7af38');
+    enamel.addColorStop(.35,'#8a9bff08');
+    enamel.addColorStop(.75,'#466bff24');
+    enamel.addColorStop(1,'#49fff219');
+    g.fillStyle=enamel;
+    g.fillRect(-20,-20,140,140);
     g.strokeStyle = '#b098ff31';
     g.lineWidth = 0.072;
     g.beginPath();
@@ -77,6 +84,11 @@ export function drawIllustration(canvas, id) {
     trace(shape, 1.4, '#756dff29');
     trace(shape, 0.68, '#64b7ff4d');
     trace(shape, 0.28, ink);
+    g.save();
+    g.clip(shape);
+    g.translate(.52,.68);
+    trace(shape,.105,'#fff2bd9c');
+    g.restore();
     if (detail) trace(new Path2D(detail), 0.19, ink);
     if (gild) {
       const filigree = new Path2D(gild);

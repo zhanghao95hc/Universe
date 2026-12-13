@@ -26,10 +26,10 @@
   mask-image: none;
   width: 46%;
 }
-.library .model[data-model=earth-core] .model-art { background-image: url('/assets/earth-core.svg'); }
-.library .model[data-model=sun-core] .model-art { background-image: url('/assets/sun-core.svg'); }
-.library .model[data-model=telescope] .model-art { background-image: url('/assets/telescope.svg'); }
-.library .model[data-model=rover] .model-art { background-image: url('/assets/rover.svg'); }
+.library .model[data-model=earth-core] .model-art { background-image: url('/assets/earth-core.webp'); }
+.library .model[data-model=sun-core] .model-art { background-image: url('/assets/sun-core.webp'); }
+.library .model[data-model=telescope] .model-art { background-image: url('/assets/telescope.webp'); }
+.library .model[data-model=rover] .model-art { background-image: url('/assets/rover.webp'); }
 @media (min-width: 1051px) and (max-height: 799px) {
   .library .model { min-height: clamp(39px,calc(7.6vh - 7.5px),59px); }
   .model-pages button { height: 26px; }

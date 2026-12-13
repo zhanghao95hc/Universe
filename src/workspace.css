@@ -5,7 +5,7 @@ main.exploring > aside, #handMonitor, #viewport:fullscreen #immersive { display:
 #viewport:fullscreen #scene[data-view='overview'] #browseSystems { right: calc(var(--gap) + 88px); }
 #viewport:fullscreen #scene[data-view='overview'] #skyEntry { right: calc(var(--gap) + 132px); }
 #immersive[aria-pressed='true'] { color: var(--accent); border-color: #20b5c9; }
-main.exploring #handMonitor, #viewport:fullscreen #handMonitor {
+main:is(.exploring,[data-workspace=research]) #handMonitor, #viewport:fullscreen #handMonitor {
   display: grid; position: absolute; z-index: 5;
   right: var(--gap); bottom: 112px; padding: 3px;
   border: 1px solid #29556b; border-radius: 6px; background: #020e1bc9;

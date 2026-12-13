@@ -73,7 +73,7 @@ def stage(directory, version):
         '--set-version-string', 'ProductName', 'Universe',
         '--set-version-string', 'InternalName', 'Universe',
         '--set-version-string', 'OriginalFilename', 'Universe.exe',
-        '--set-version-string', 'CompanyName', 'NEXUS LAB',
+        '--set-version-string', 'CompanyName', 'Universe',
     ], check=True)
     shutil.copytree(APP, directory / 'resources/app')
 

@@ -235,7 +235,10 @@ function particles(item, colors, random) {
         if(r>1.) discard;
         float light = exp(-9.*r) + .16*exp(-4.*r);
         float flare = exp(-125.*r)+.17*exp(-9.*r)+.38*exp(-55.*min(abs(p.x),abs(p.y)))*(1.-sqrt(r));
-        gl_FragColor = vec4(color.rgb, color.a * mix(light,flare,spike));
+        float aureole = exp(-14.*r) - exp(-48.*r);
+        vec3 spectral = mix(color.rgb,vec3(.38,.67,1.),spike*aureole*.56);
+        spectral += vec3(.36,.29,.16)*exp(-160.*r)*spike;
+        gl_FragColor = vec4(spectral, color.a * mix(light,flare,spike));
       }`,
     blending: T.AdditiveBlending,
     transparent: true, depthWrite: false, toneMapped: false,

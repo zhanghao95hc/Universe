@@ -58,7 +58,8 @@ const fragmentShader = `
     float extinction = ring * min(1., .91*exp(-8.*lane*lane)*strength
       + .47*exp(-6.*filaments*filaments));
     float dust = smoothstep(-.24,.28,gas + .18 * grain);
-    float absorption = extinction * (.23 + .64*dust) * height;
+    float folds = smoothstep(.12,.39,gas+fine*.34+grain*.22);
+    float absorption = min(.98,extinction*(.19+.64*dust+.21*folds)) * height;
     light *= vec3(1.) - absorption*vec3(.9,1.,1.03);
 
     vec3 gold = vec3(1.,.45,.28);
@@ -69,6 +70,7 @@ const fragmentShader = `
     float formation = smoothstep(.16,.33,gas+mid*.31);
     float stream = exp(-23.*lane*lane)*smoothstep(-.28,.41,low+gas+sin(5.6*r)*.19);
     tint += vec3(.82,.04,.33)*formation*smoothstep(2.1,4.8,r);
+    tint += vec3(.09,.22,.24)*smoothstep(.11,.29,fine+.3*grain)*smoothstep(3.1,6.,r);
     float knots = .55 + 2.11*gas + .35*dust + .3*grain;
     float density = .022 * edge + ring * (spiral*.49 + .50/(1.+r*r*.16));
     float energy = density*max(.001,knots)*(1.-.96*extinction);

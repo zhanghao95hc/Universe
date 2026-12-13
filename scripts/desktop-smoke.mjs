@@ -44,7 +44,7 @@ try {
     const pending = page.waitForEvent('download', {timeout:30000});
     await click('#posterDownload');
     const download = await pending;
-    assert.match(download.suggestedFilename(), /^NEXUS-.*\.png$/);
+    assert.match(download.suggestedFilename(), /^Universe-.*\.png$/);
     const chunks = [];
     for await (const chunk of await download.createReadStream()) chunks.push(chunk);
     const png = Buffer.concat(chunks);
@@ -64,7 +64,7 @@ try {
   await page.goto(server.resolvedUrls.local[0]);
   console.log(page.url(), await page.title());
   await wait('#systemsLink:enabled');
-  assert.match(await page.title(), /NEXUS LAB/);
+  assert.match(await page.title(), /Universe/);
   assert.equal(await text('#sceneTitle'), '银河系');
   assert.equal(await el('vite-error-overlay').count(), 0);
   await click('#measureOpen');
@@ -86,6 +86,9 @@ try {
   await el('#renderQuality').selectOption('performance');
   await page.waitForFunction(() => document.querySelector('#renderQuality').title.includes('0.80'));
   await el('#renderQuality').selectOption('auto');
+  await click('#workspaceModes [data-mode="research"]');
+  assert((await el('#scene').boundingBox()).width > normal.width);
+  await click('#workspaceModes [data-mode="teaching"]');
   await click('#immersive');
   assert((await el('#scene').boundingBox()).width > normal.width);
   await page.mouse.click(485, 360);
@@ -209,6 +212,8 @@ try {
   assert.match(await text('#zoneReadout'),/估计/);
   await el('#scaleMode').selectOption('physical');
   assert.match(await text('#zoneReadout'),/线性/);
+  assert.match(await text('#subtitle'),/大小等比/);
+  assert(await page.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+1));
   await el('#findPlanet').selectOption('earth');
   await page.waitForFunction(()=>document.getElementById('sceneTitle').textContent==='地球');
   await checkExport('#posterScience',2560);
@@ -275,6 +280,8 @@ try {
   await click('#goNext');
   assert.equal(await text('#sceneTitle'),'HD 80606 b');
   await click('#openTour');
+  await el('#tourChime').check();
+  assert.equal(await el('#tourVoice').isChecked(),false);
   await click('[data-route="1"]');
   await wait('#scene[data-view=sky]');
   await el('#scene > canvas').first().hover();

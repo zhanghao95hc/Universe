@@ -1,3 +1,4 @@
+import {tourAudio} from './tour-audio.js';
 import { routes } from './tour-routes.js';
 import { createElement, Route } from 'lucide';
 import './platform.css';
@@ -10,10 +11,12 @@ export function createTours({go, busy, host, start}) {
   const menu = document.createElement('dialog');
   menu.id = 'tourMenu';
   menu.setAttribute('aria-label','选择导览路线');
-  menu.innerHTML = `<div><small>NEXUS ／ GUIDED TOUR</small><button id="tourClose">关闭</button></div>
+  menu.innerHTML = `<div><small>UNIVERSE ／ GUIDED TOUR</small><button id="tourClose">关闭</button></div>
     <h2>选择一条探索路线</h2>
     <p>手动调整视角会暂停导览。结束后可用上一位置回到起点。</p>
+    <div class="sound-settings"><label><input type="checkbox" id="tourVoice">本机中文讲解</label><label><input type="checkbox" id="tourChime">到站音效</label><small id="tourAudioNote"></small></div>
     <label>每站停留 <select id="tourDuration"><option value="0">手动切站</option><option>10</option><option selected>12</option><option>20</option><option>30</option><option>60</option></select> 秒</label>`;
+  const audio=tourAudio(menu);
   const bar = document.createElement('section');
   bar.id = 'tourBar';
   bar.hidden = true;
@@ -33,10 +36,12 @@ export function createTours({go, busy, host, start}) {
   function pause(value = true) {
     if (bar.hidden) return;
     paused = value;
+    if(paused)audio.stop();
     play.textContent = paused ? '继续' : '暂停';
     last = performance.now();
   }
   function end() {
+    audio.stop();
     clearInterval(timer);
     bar.hidden = true;
     journey = null;
@@ -54,14 +59,15 @@ export function createTours({go, busy, host, start}) {
     prev.disabled = i === 0;
     next.textContent = i === journey.stops.length-1 ? '完成' : '下一站';
     go(entry);
+    audio.play(title,body);
   }
   function tick() {
     const now = performance.now();
     const blocked = busy() || document.hidden || !!document.querySelector('dialog[open]');
     if (!paused && !blocked) elapsed += Math.min(300, now-last);
     last = now;
-    if (!paused && !blocked && elapsed>=duration) jump(index+1);
-    else bar.querySelector('i').style.width = (elapsed/duration*100)+'%';
+    if (!paused && !blocked && elapsed>=duration && (!audio.busy() || elapsed>duration+45000)) jump(index+1);
+    else bar.querySelector('i').style.width = Math.min(100,elapsed/duration*100)+'%';
   }
   for (const [i,route] of routes.entries()) {
     const choice = document.createElement('button');
@@ -91,5 +97,5 @@ export function createTours({go, busy, host, start}) {
   prev.onclick = () => jump(index-1);
   play.onclick = () => pause(!paused);
   get('tourExit').onclick = end;
-  return { end, pause, dispose() { host.removeEventListener('pointermove',interrupt); end(); bar.remove(); menu.remove(); open.remove(); } };
+  return { end, pause, dispose() { host.removeEventListener('pointermove',interrupt); end(); audio.dispose();bar.remove(); menu.remove(); open.remove(); } };
 }

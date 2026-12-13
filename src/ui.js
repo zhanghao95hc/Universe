@@ -119,8 +119,8 @@ const heading = (title) => `<div class="panel-head"><h2>${title}</h2></div>`;
 
 export function mountUI() {
   $('app').innerHTML = `
-<header><div class="brand"><svg viewBox="0 0 48 48" aria-hidden="true" fill="currentColor" stroke="#031320" stroke-width="1.25" stroke-linejoin="round">${Array.from({ length: 6 }, (_, i) => `<path transform="rotate(${i * 60} 24 24)" d="M12 3.22H26L32.5 14.47H5.5Z"/>`).join('')}</svg><strong>NEXUS <em>LAB</em></strong></div>
- <span class="product">手势交互实验室</span><div id="system"><i></i><span id="headerStatus">摄像头未开启</span></div>
+<header><div class="brand"><svg viewBox="0 0 48 48" aria-hidden="true" fill="currentColor" stroke="#031320" stroke-width="1.25" stroke-linejoin="round">${Array.from({ length: 6 }, (_, i) => `<path transform="rotate(${i * 60} 24 24)" d="M12 3.22H26L32.5 14.47H5.5Z"/>`).join('')}</svg><strong>UNI<em>VERSE</em></strong></div>
+ <span class="product">三维天文实验室</span><nav id="workspaceModes" aria-label="工作区"><button data-mode="explore" title="沉浸探索 (I)">探索</button><button data-mode="teaching" title="模型、镜头与手势教学">教学</button><button data-mode="research" title="观测数据与分析工具">研究</button></nav><div id="system"><i></i><span id="headerStatus">摄像头未开启</span></div>
  <button class="help" id="help" aria-label="操作指南">${icon('book-open')}<span>操作指南</span></button></header>
 <main data-pane="camera">
  <aside class="left">

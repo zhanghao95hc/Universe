@@ -1,5 +1,6 @@
 import { $ } from './ui.js';
 import './workspace.css';
+import './console-modes.css';
 
 export function updatePlayback(system) {
   const missing = system?.planets.filter(p => !(p.period > 0) || p.limits?.period).length || 0;
@@ -21,7 +22,7 @@ export function setupWorkspace() {
   const camera = $('cameraButton');
   let timer;
   function refresh() {
-    const compact = main.classList.contains('exploring') || !!document.fullscreenElement;
+    const compact = main.dataset.workspace!=='teaching' || !!document.fullscreenElement;
     const live = compact && camera.dataset.state === 'running';
     $('monitorToggle').querySelector('span').textContent = camera.querySelector('span').textContent;
     display.hidden = !live;
@@ -33,14 +34,26 @@ export function setupWorkspace() {
       if (w && h) ctx.drawImage(src, (display.width - w)/2, (display.height - h)/2, w, h);
     }, 66);
   }
-  toggle.setAttribute('aria-pressed','false');
-  toggle.onclick = () => {
-    const on = main.classList.toggle('exploring');
+  const modes=[...document.querySelectorAll('#workspaceModes button')];
+  let previous='teaching';
+  function choose(name) {
+    if(!modes.some(b=>b.dataset.mode===name))name='teaching';
+    const on=name==='explore';
+    if(!on)previous=name;
+    main.dataset.workspace=name;
+    main.classList.toggle('exploring',on);
+    for(const b of modes)b.setAttribute('aria-pressed',String(b.dataset.mode===name));
+    try{localStorage.setItem('universe-workspace',name);}catch{}
     toggle.setAttribute('aria-pressed', String(on));
     toggle.title = on ? '恢复侧栏 (I)' : '沉浸探索 (I)';
     toggle.setAttribute('aria-label', toggle.title);
     refresh();
   };
+  toggle.onclick=()=>choose(main.classList.contains('exploring')?previous:'explore');
+  modes.forEach(b=>b.onclick=()=>choose(b.dataset.mode));
+  let saved;
+  try{saved=localStorage.getItem('universe-workspace');}catch{}
+  choose(saved);
   $('monitorToggle').onclick = () => camera.click();
   const observer = new MutationObserver(refresh);
   observer.observe(camera, { attributes:true, attributeFilter:['data-state'] });

@@ -14,7 +14,7 @@ export function posterFileName(name, style, width) {
     .join('')
     .replace(/^[. ]+|[. ]+$/g, '');
   return (
-    'NEXUS-' +
+    'Universe-' +
     (label || 'Universe') +
     '-' +
     styles[style] +
@@ -86,7 +86,7 @@ function science(ctx, meta) {
   shade(ctx, 0, 264, 0.93);
   shade(ctx, 1080, 737, 0.98);
   rule(ctx, 66, 57, 5, 98, cyan);
-  caption(ctx, meta.eyebrow || 'NEXUS LAB', 94, 79, 1190, 24, cyan, { mono: true });
+  caption(ctx, meta.eyebrow || 'UNIVERSE', 94, 79, 1190, 24, cyan, { mono: true });
   caption(ctx, meta.name, 91, 151, 1190, 58, bright, { bold: true, min: 32 });
   caption(ctx, meta.subtitle, 94, 199, 1700, 25, '#d5e8ef', { min: 19 });
   const side = { right: true, mono: true, min: 18 };
@@ -97,7 +97,7 @@ function science(ctx, meta) {
   rule(ctx, 68, 985, 1784, 1.5, '#8bd1ed88');
   rule(ctx, 68, 984, 94, 4, cyan);
   sourceLine(ctx, meta.source, 68, 1030, 1550);
-  caption(ctx, 'NEXUS LAB', 1852, 1030, 210, 23, cyan, { mono: true, right: true });
+  caption(ctx, 'UNIVERSE', 1852, 1030, 210, 23, cyan, { mono: true, right: true });
 }
 
 function art(ctx, meta) {

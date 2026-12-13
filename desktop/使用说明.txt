@@ -1,4 +1,4 @@
-Universe · NEXUS LAB
+Universe · 三维天文实验室
 
 选择与你的电脑匹配的一个文件即可。应用内置运行环境、星表、太阳系贴图和手势识别模型。使用时无需安装 Node.js、Python 或启动服务器。
 

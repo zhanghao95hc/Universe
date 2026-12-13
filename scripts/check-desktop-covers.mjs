@@ -12,19 +12,33 @@ const { version } = JSON.parse(await readFile(new URL('../package.json', import.
 const profile = await mkdtemp(path.resolve('.build/cover-test-'));
 const app = await electron.launch({
   executablePath: exe==='--runtime' ? createRequire(import.meta.url)('../.build/runtime/node_modules/electron') : path.resolve(exe),
-  args: [...(appPath?[path.resolve(appPath)]:[]), '--user-data-dir=' + profile, '--no-first-run', '--enable-unsafe-swiftshader'],
+  args: [...(appPath?[path.resolve(appPath)]:[]), '--user-data-dir=' + profile, '--no-first-run', '--enable-unsafe-swiftshader',...(process.env.CI?['--use-angle=swiftshader']:[])],
   timeout: 90000,
 });
 try {
   const page = await app.firstWindow({ timeout: 60000 });
+  await app.evaluate(({BrowserWindow})=>{
+    const w=BrowserWindow.getAllWindows()[0];
+    if(w.isMaximized())w.unmaximize();
+    w.setContentSize(1440,900);
+  });
   page.setDefaultTimeout(60000);
+  console.log('Native viewport',await page.evaluate(()=>[innerWidth,innerHeight]));
+  page.on('console',msg=>{if(msg.type()==='error')console.error(msg.text());});
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.waitForSelector('#systemsLink:enabled',{state:'attached'});
+  if(await page.locator('#catalog').isHidden()){
+    await page.locator('main .mobile-tabs button[data-pane=display]').click();
+  }
   await page.locator('#catalog').click();
   await page.locator('#gaiaToggle').click();
   await page.waitForFunction(()=>/已加载 [1-9]/.test(document.getElementById('gaiaCount').textContent));
   await page.locator('#gaiaToggle').click();
+  if(await page.locator('#scienceModels').isHidden()){
+    await page.locator('main .mobile-tabs button[data-pane=models]').click();
+  }
   await page.locator('#scienceModels').click();
   assert.deepEqual(await app.evaluate(({ app }) => [app.getVersion(), app.isPackaged]), [version, !appPath]);
   const cards = page.locator('.library .model:visible .model-art');
@@ -37,12 +51,16 @@ try {
     const image = new Image();
     image.src = url;
     await image.decode();
+    const original=new Image();
+    original.src='/assets/'+id+'.svg';
+    await original.decode();
+    if(!original.naturalWidth)throw Error(id+' SVG');
     return { id, url, type: response.headers.get('content-type'), width: image.naturalWidth };
   })));
   assert.deepEqual(covers.map(c => c.id).sort(), ['earth-core', 'rover', 'sun-core', 'telescope']);
   for (const cover of covers) {
-    assert.equal(cover.url, 'universe://app/assets/' + cover.id + '.svg');
-    assert.equal(cover.type?.split(';')[0], 'image/svg+xml');
+    assert.equal(cover.url, 'universe://app/assets/' + cover.id + '.webp');
+    assert.equal(cover.type?.split(';')[0], 'image/webp');
     assert(cover.width > 0, cover.id);
   }
   if (screenshot) await page.locator('.library').screenshot({ path: screenshot });
@@ -52,6 +70,13 @@ try {
   }
   assert.deepEqual(errors, []);
   console.log('Universe', version, 'packaged covers decoded and models opened', covers);
+} catch(error){
+  const page=app.windows()[0];
+  if(page) {
+    console.error(await page.evaluate(()=>[innerWidth,innerHeight,document.body.innerText.slice(0,640)]).catch(()=>[]));
+    if(screenshot)await page.screenshot({path:screenshot,timeout:8000}).catch(()=>{});
+  }
+  throw error;
 } finally {
   await app.close();
 }
