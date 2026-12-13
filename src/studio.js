@@ -29,6 +29,8 @@ import { captureScene } from './scene-capture.js';
 import { createPoster } from './poster.js';
 import { createLab } from './lab.js';
 import { createCatalogDialog } from './catalog-dialog.js';
+import { createDeck } from './hand-deck.js';
+import { makeJourney, readDisplay, restoreDisplay, cluster } from './journey.js';
 import { createTours } from './tours.js';
 import { createTimeline } from './timeline.js';
 import { deepObjects, createDeepLayer, createDeepModel } from './deep-space.js';
@@ -166,7 +168,30 @@ export function createStudio({ onView, report, notify, cancelAim }) {
   };
   const coverage = coverageLayer(invalidate);
   const deep = createDeepLayer(activate, invalidate);
-  const navigate = (entry) => { tours.end(); travel(entry); };
+  const deck = createDeck(host,activate);
+  let neighbors=[];
+  const visits = makeJourney();
+  function syncVisits() {
+    for (const [key, state, title] of [['goPrev',visits.previous,'上一位置'],['goNext',visits.next,'下一位置']]) {
+      const el = $(key);
+      el.disabled = !state || mode==='local';
+      el.title = state ? title+' · '+state.name : title;
+    }
+  }
+  function remember() {
+    visits.record(snapshot());
+    syncVisits();
+  }
+  function revisit(forward) {
+    const entry = visits.move(forward, snapshot());
+    if (!entry) return;
+    tours.end();
+    travel(entry);
+    syncVisits();
+  }
+  $('goPrev').onclick = () => revisit(false);
+  $('goNext').onclick = () => revisit(true);
+  const navigate = (entry) => { tours.end(); remember(); travel(entry); };
   const logbook = createLogbook({ snapshot, restore: navigate, navigate, notify });
   const lab = createLab({ notify, navigate });
   const catalogs = createCatalogDialog(logbook.dialog);
@@ -180,6 +205,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
   $('openCore').onclick = () => activate('openCore');
   const tours = createTours({
     host,
+    start: remember,
     busy:() => !!passage || !!flight || skyPending || (mode === 'sky' && sky.flying),
     go(entry) {
       if (entry.mode==='sky' && mode==='sky' && entry.id===sky.snapshot().id && entry.depth!==sky.snapshot().depth) {
@@ -351,7 +377,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     if (skyRequest) return;
     try {
       skyRequest = import('./sky.js').then(({ loadSky }) =>
-        loadSky({ canvas, renderer, texture: skyMap, cancelAim, invalidate, activate, report, onSkyChange: recordSky }),
+        loadSky({ canvas, renderer, texture: skyMap, cancelAim, invalidate, activate, report, onSkyChange: recordSky, remember }),
       );
       sky = await skyRequest;
       if (destroyed) return sky.dispose();
@@ -383,7 +409,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     if (mode === 'local' || passage || (includeCamera && (flight || sky?.flying))) return null;
     if (mode === 'sky') {
       const view = sky.snapshot();
-      return { mode, name: sky.name, id: view.id, depth: view.depth, hip: view.hip, sky: view };
+      return { mode, display:readDisplay($), name: sky.name, id: view.id, depth: view.depth, hip: view.hip, sky: view };
     }
     const entry = { mode, name: itemTitle(), focus: focus?.planet?.name || focus?.id || null };
     if (mode === 'deep') entry.id = deepTarget.id;
@@ -395,6 +421,8 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     }
     if (model && fraction > 0) entry.explode = fraction;
     if (includeCamera) {
+      entry.display = readDisplay($);
+      if (mode==='overview' && region.anchor) entry.lock = {point:region.anchor.point.toArray(),id:region.anchor.id};
       const zoom = standard / Math.max(1e-8, eye.position.distanceTo(orbit.target));
       entry.camera = { eye: eye.position.toArray(), target: orbit.target.toArray(), zoom };
       if (solar && focus) entry.camera.origin = focus.mesh.position.toArray();
@@ -438,6 +466,11 @@ export function createStudio({ onView, report, notify, cancelAim }) {
         $('explode').dispatchEvent(new Event('input'));
       }
     } else return notify('该位置已不可用');
+    if (entry.display) {
+      restoreDisplay($,entry.display);
+      refresh();
+      timeline.refresh();
+    }
     if (camera) {
       const valid = v => Array.isArray(v) && v.length === 3 && v.every(n => Number.isFinite(n) && Math.abs(n)<1e6);
       if (!valid(camera.eye) || !valid(camera.target) || !(camera.zoom > 0 && Number.isFinite(camera.zoom))) return;
@@ -448,7 +481,13 @@ export function createStudio({ onView, report, notify, cancelAim }) {
       if (position.lengthSq() === 0) return;
       position.setLength(T.MathUtils.clamp(standard/camera.zoom, orbit.minDistance, orbit.maxDistance)).add(center);
       moveTo({ position, center });
-      if (next === 'overview') motion.stop(standard / position.distanceTo(center));
+      if (next === 'overview') {
+        motion.stop(standard / position.distanceTo(center));
+        if (valid(entry.lock?.point)) {
+          region.aim(new T.Vector3().fromArray(entry.lock.point),entry.lock.id,performance.now(),true);
+          lockRegion();
+        }
+      }
     }
   }
   function setView(
@@ -518,6 +557,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     if (changed || model) $('explode').value = '0';
     if (model) model.explode(0);
     host.dataset.view = mode;
+    syncVisits();
     bg.visible = mode !== 'catalog' && (!model || mode === 'deep');
     present();
     if (mode === 'sky') {
@@ -527,6 +567,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
       sky.enter(w, h, oldMode === 'catalog' ? skyOrigin?.focus : null);
       if (skyTrip?.sky) sky.restore(skyTrip.sky);
       else if (skyTrip) sky.goTo(skyTrip.id, !!skyTrip.depth, skyTrip.hip);
+      restoreDisplay($,skyTrip?.display);
       skyTrip = null;
       return;
     }
@@ -704,8 +745,14 @@ export function createStudio({ onView, report, notify, cancelAim }) {
   }
   function activate(id, hand = false) {
     if (passage) return;
+    if (id==='handQuick') return deck.toggle.click();
+    if (id.startsWith('cluster:')) return deck.cluster(neighbors);
     if (['tourNext','tourPrev','tourPause','tourExit'].includes(id)) return $(id).click();
     tours.pause();
+    if (['solar','openMoons','openCore','systemView','sky:enter'].includes(id) ||
+        id.startsWith('deep:') && id!=='deep:toggle' || atlas?.hosts.has(id) ||
+        solar && bodyById(solar,id) || mode==='catalog' && stars.some(s=>s.id===id) ||
+        mode==='sky' && /^(sky:(near|depth|earth|left|right|go)|hip:)/.test(id)) remember();
     if (id === 'openMoons' && !$('openMoons').hidden) {
       showMoons = true;
       present();
@@ -757,6 +804,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     }
     if (explorer.action(id, hand)) return;
     const choice = explorer.selection(id);
+    if (choice && !atlas?.hosts.has(id)) remember();
     const destination =
       choice?.host || atlas?.hosts.get(id) || (mode === 'catalog' && atlas?.aliasesByStar.get(id)) || null;
     if (mode === 'sky' && (destination || id === 'solar')) {
@@ -821,6 +869,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
   }
   function back() {
     if (passage) return;
+    if (!explorer.isOpen() && !(mode==='sky' && sky.isOpen())) remember();
     tours.pause();
     if (coreReturn) {
       const home = coreReturn;
@@ -1028,6 +1077,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
   }
   // Wheel and trackpad events over labels should work exactly as on the canvas.
   function wheel(e) {
+    tours.pause();
     if (mode === 'sky') {
       if (sky.isOpen()) return;
       e.preventDefault();
@@ -1058,6 +1108,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
   }
   host.addEventListener('wheel', wheel, { capture: true, passive: false });
   orbit.addEventListener('start', () => {
+    tours.pause();
     if (mode === 'overview') {
       resetArc = null;
       clearRegion();
@@ -1190,6 +1241,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     return 1 - 0.84 * T.MathUtils.smoothstep(Math.log2(zoom), 1, 5);
   }
   function zoom(factor) {
+    tours.pause();
     if (mode === 'sky') return sky.zoom(factor);
     if (flight || passage) return;
     if (mode === 'overview') {
@@ -1208,6 +1260,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     invalidate();
   }
   function transform(type, dx, dy) {
+    if (dx || dy) tours.pause();
     if (mode === 'sky') return sky.transform(type, dx, dy);
     if (flight || passage) return;
     if (!dx && !dy) return;
@@ -1233,6 +1286,12 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     if (flight || passage) return null;
     if (mode === 'sky' && sky.isOpen()) return sky.pick(x * w, y * h, hand);
     if (hand) {
+      if (!deck.toggle.hidden && deck.toggle.offsetWidth) {
+        const rect=deck.toggle.getBoundingClientRect(),box=host.getBoundingClientRect();
+        if (Math.abs(box.left+x*w-rect.left-rect.width/2)<rect.width/2+4 &&
+            Math.abs(box.top+y*h-rect.top-rect.height/2)<rect.height/2+4)
+          return {id:'handQuick',name:'快捷操作',button:deck.toggle};
+      }
       const control = explorer.pick(x * w, y * h);
       if (control || explorer.isOpen()) return control;
       if (!$('tourBar').hidden || !$('openCore').hidden || !$('openMoons').hidden || coreReturn) {
@@ -1294,8 +1353,13 @@ export function createStudio({ onView, report, notify, cancelAim }) {
         (!label ||
           Math.hypot(dot.x - x * w, dot.y - y * h) <
             Math.min(11, Math.hypot(label.x - x * w, label.y - y * h)))
-      )
+      ) {
+        if (hand && (!dot.el || dot.el.hidden) && (!dot.host || field.anchorId!==dot.id)) {
+          neighbors = cluster(starLayer.ranked,dot);
+          if (neighbors.length>1) return {id:'cluster:'+dot.id,name:'局部放大 · '+neighbors.length+' 个系统',button:true};
+        }
         return dot;
+      }
     }
     return label;
   }
@@ -1585,7 +1649,14 @@ export function createStudio({ onView, report, notify, cancelAim }) {
   requestAtlas();
   renderer.setAnimationLoop(render);
   return {
-    setView(...args) { tours.end(); setView(...args); },
+    dialogPoint:deck.point,
+    setView(...args) {
+      remember();
+      $('wireframe').checked = $('autoRotate').checked = false;
+      $('labels').checked = true;
+      tours.end();
+      setView(...args);
+    },
     setLocal(asset, name) {
       tours.end();
       localName = name;
@@ -1619,6 +1690,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     dispose() {
       destroyed = true;
       document.removeEventListener('visibilitychange', resetTiming);
+      deck.dispose();
       quality.dispose();
       logbook.dispose();
       timeline.dispose();

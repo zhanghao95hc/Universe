@@ -159,9 +159,6 @@ function onView(view) {
   updateSlider();
 }
 function navigate(mode) {
-  $('wireframe').checked = false;
-  $('autoRotate').checked = false;
-  $('labels').checked = true;
   if (mode === 'overview' && current.mode === 'overview') studio.reset();
   else studio.setView(mode);
 }
@@ -209,6 +206,7 @@ function handEvent(event) {
   }
   if (type !== 'reset') resetHold.clear();
   const modal = document.querySelector('dialog[open]');
+  studio.dialogPoint(modal,event);
   if (modal) studio.clearRegion();
   const uncertain = !event || type === 'unknown';
   if (modal || (type !== 'point' && !uncertain)) {
@@ -296,6 +294,8 @@ function cameraStatus({ state, message }) {
     document.querySelector('.gesture.active')?.classList.remove('active');
   }
   cameraState = state;
+  if ($('handQuick')) $('handQuick').hidden=state!=='running';
+  if(state!=='running') studio?.dialogPoint(null,null);
   $('system').dataset.state = state;
   text(
     $('headerStatus'),
@@ -480,6 +480,11 @@ if (studio) {
     }
   };
   window.addEventListener('keydown', (e) => {
+    if (e.altKey && ['ArrowLeft','ArrowRight'].includes(e.key) && !document.querySelector('dialog[open]')) {
+      e.preventDefault();
+      $(e.key==='ArrowLeft'?'goPrev':'goNext').click();
+      return;
+    }
     if (
       e.altKey ||
       e.ctrlKey ||

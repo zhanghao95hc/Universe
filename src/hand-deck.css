@@ -1,0 +1,18 @@
+.journey{display:flex;gap:2px}
+.journey button:disabled{opacity:.38}
+.journey:has(button:disabled + button:disabled){display:none}
+#viewport:has(#scene:is([data-view=overview],[data-view=sky])) .journey{position:absolute;right:0;top:calc(100% + 6px)}
+#viewport:has(#scene[data-view=sky]) .journey{top:calc(100% + 50px)}
+#viewport:has(#scene[data-view=overview]) .journey{right:142px}
+#handQuick{z-index:7;position:absolute;right:var(--gap);top:45%;background:#061c2cec;color:#87f8ff;border:1px solid #217f92;border-radius:6px;padding:10px}
+#scene:has(:is(#navigator,#skyDirectory):not([hidden])) #handQuick,.approaching #handQuick{display:none}
+#handDeck{width:min(520px,85%);padding:22px;background:#071725f5;border:1px solid #1c748b;color:#d8f9ff;border-radius:12px}
+#handDeck[open]{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#handDeck strong{align-self:center;font-size:15px;color:var(--accent)}
+#handDeck button,#tourDuration{padding:13px 10px;background:#0b2739;border:1px solid #275062;border-radius:6px;color:#dcfaff}
+#handDeck button:enabled:hover,dialog .pointed{outline:2px solid #4ef8ff;outline-offset:-2px}
+#handDeck button:disabled{opacity:.45}
+#dialogPoint{width:28px;height:28px;position:absolute;z-index:1000;pointer-events:none;transform:translate(-50%,-50%);border-radius:50%;background:conic-gradient(#ffd283 var(--part),#28dcef80 0);border:2px solid white}
+#dialogPoint:before{content:"";position:absolute;inset:5px;background:#092632;border-radius:50%}
+#tourDuration{padding:5px 10px;margin:0 4px 12px}
+#hsMetrics{font-size:12px;color:#76ecfa;display:block;min-height:18px}

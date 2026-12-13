@@ -40,6 +40,12 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run test:desktop
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: webgl-diagnostics
+          path: .build/diagnostics/
+          include-hidden-files: true
       - run: node scripts/prepare-desktop.mjs
       - run: python scripts/package-win.py
       - name: Verify thumbnails in packaged Electron

@@ -1,3 +1,4 @@
+import { checkUpdate } from './catalog-store.js';
 import { archiveURL, catalogSlot, maxDownload, readLimited } from './catalog-store.js';
 import { decodeExoplanets } from './exo-data.js';
 
@@ -58,7 +59,7 @@ export function createCatalogDialog(logbook) {
         status.textContent = '可用版本 ' + data.date + '，当前星表已是同日或更新版本。';
         return;
       }
-      if (atlas && data.count < atlas.count * .8) throw Error('incomplete');
+      checkUpdate(data,atlas);
       const hash = await crypto.subtle.digest('SHA-256',bytes);
       if (controller !== request) return;
       const signature = [...new Uint8Array(hash)].map(v=>v.toString(16).padStart(2,'0')).join('');
@@ -68,8 +69,8 @@ export function createCatalogDialog(logbook) {
       pending = bytes;
       apply.textContent = '安装并重新加载';
       apply.hidden = false;
-    } catch {
-      if (controller === request) status.textContent = file ?
+    } catch (error) {
+      if (controller === request) status.textContent = error.message === 'future' ? '星表日期异常，请核对文件和系统时间。' : file ?
         '导入失败，请检查文件格式、完整性、大小和文献来源。原星表保持不变。' :
         '请求或校验失败，请稍后重试，也可导入本机文件。原星表保持不变。';
     } finally { clearTimeout(timer); }

@@ -163,6 +163,7 @@ export function createHandCamera({ video, canvas, onState, onGesture }, createDe
         const preview = video.clientWidth && video.clientHeight ? video.clientWidth / video.clientHeight : aspect;
         const event = filter.update(hand, result.worldLandmarks?.[0], now, aspect, preview, handSettings());
         drawLandmarks(ctx, video, event ? hand : null, event?.type);
+        if (event) event.latency = performance.now()-now;
         onGesture(event);
       } catch {
         if (session !== active) return;

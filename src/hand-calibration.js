@@ -9,7 +9,7 @@ export const calibrationTargets = [
 ];
 
 export function createCalibration() {
-  const points = [];
+  const points = [], jitter = [];
   let samples = [];
   function tick(event) {
     const [name, sx, sy] = calibrationTargets[points.length];
@@ -37,6 +37,7 @@ export function createCalibration() {
     if (progress < 1) return { progress, name };
     const mean = (axis) => samples.reduce((sum, p) => sum + p[axis], 0) / samples.length;
     points.push({ x: mean('x'), y: mean('y') });
+    jitter.push(...samples.map(p=>Math.hypot(p.x-points.at(-1).x,p.y-points.at(-1).y)));
     samples = [];
     if (points.length < calibrationTargets.length) {
       return { progress: 0, name: calibrationTargets[points.length][0] };
@@ -45,7 +46,9 @@ export function createCalibration() {
       ...points.slice(1).flatMap((p) => [Math.abs(p.x - center.x), Math.abs(p.y - center.y)]),
     );
     const reach = Math.min(100, Math.max(45, 5 * Math.floor(distance * 40 + 1e-6)));
-    return { result: { reach, center } };
+    const noise = jitter.sort((a,b)=>a-b)[Math.floor(.9*jitter.length)];
+    const zoomTravel = Math.min(5,Math.max(1.5,Math.ceil(noise*400)/2));
+    return { result: { reach, center, zoomTravel } };
   }
   return {
     tick,

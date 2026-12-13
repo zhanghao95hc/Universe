@@ -47,7 +47,7 @@ export async function loadExoplanets() {
   };
   const [base,local] = await Promise.allSettled([packaged(),installed()]);
   const builtin = base.value, saved = local.value;
-  const useSaved = saved && (!builtin || saved.date > builtin.date);
+  const useSaved = saved && Date.parse(saved.date) <= Math.max(Date.now(),Date.parse(builtin?.date)||0)+86400000 && (!builtin || saved.date > builtin.date);
   if (!builtin && !useSaved) throw base.reason;
   return { ...(useSaved ? saved : builtin), installed:!!useSaved, stored:!!saved, bundledDate:builtin?.date };
 }

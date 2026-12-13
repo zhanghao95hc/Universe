@@ -5,13 +5,13 @@ import { mkdtemp, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 
-const [exe, screenshot] = process.argv.slice(2);
+const [exe, screenshot, appPath] = process.argv.slice(2);
 if (!exe) throw Error('Usage: node scripts/check-desktop-covers.mjs <Universe.exe> [screenshot.png]');
 const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url)));
 const profile = await mkdtemp(path.resolve('.build/cover-test-'));
 const app = await electron.launch({
   executablePath: path.resolve(exe),
-  args: ['--user-data-dir=' + profile, '--no-first-run', '--enable-unsafe-swiftshader'],
+  args: [...(appPath?[path.resolve(appPath)]:[]), '--user-data-dir=' + profile, '--no-first-run', '--enable-unsafe-swiftshader'],
   timeout: 90000,
 });
 try {
@@ -21,7 +21,7 @@ try {
   page.on('pageerror', e => errors.push(e.message));
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.locator('#scienceModels').click();
-  assert.deepEqual(await app.evaluate(({ app }) => [app.getVersion(), app.isPackaged]), [version, true]);
+  assert.deepEqual(await app.evaluate(({ app }) => [app.getVersion(), app.isPackaged]), [version, !appPath]);
   const cards = page.locator('.library .model:visible .model-art');
   await cards.first().waitFor();
   const covers = await cards.evaluateAll(elements => Promise.all(elements.map(async el => {

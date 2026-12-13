@@ -7,21 +7,28 @@ import { gzipSync, gunzipSync } from 'node:zlib';
 import { archiveURL } from '../src/catalog-store.js';
 
 const server = await preview({ preview: { host: '127.0.0.1', port: 0 }, logLevel: 'error' });
-let browser;
+let browser, page, step='start';
+const failures=[];
+const snapshot = JSON.parse(gunzipSync(readFileSync(new URL('../public/catalog/exoplanets.json.gz',import.meta.url))));
 try {
   browser = await chromium.launch({
     channel: process.env.CHROME_CHANNEL || 'chrome',
-    args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--enable-unsafe-swiftshader'],
+    args: [...(process.env.CI ? ['--use-angle=swiftshader'] : []),'--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--enable-unsafe-swiftshader'],
   });
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
   page.setDefaultTimeout(25000);
-  const errors = [];
-  page.on('pageerror', e => { console.error(e); errors.push(e.message); });
+  const errors = failures;
+  const record = message=>{console.error(step,message);errors.push({step,message});};
+  await page.addInitScript(()=>{
+    for(const name of ['webglcontextlost','webglcontextrestored'])
+      document.addEventListener(name,()=>console.error(name,document.querySelector('#scene')?.dataset.view),true);
+  });
+  page.on('pageerror', e => { console.error(e); record(e.message); });
   page.on('console', msg => {
-    if (msg.type() === 'error' && !/INFO: Created TensorFlow Lite|status of 503/.test(msg.text())) errors.push(msg.text());
+    if (msg.type() === 'error' && !/INFO: Created TensorFlow Lite|status of 503/.test(msg.text())) record(msg.text());
   });
   const el = s => page.locator(s);
-  const click = s => el(s).click();
+  const click = s => { step=s;return el(s).click(); };
   const text = s => el(s).innerText();
   const wait = s => el(s).waitFor({ state: 'visible' });
   async function checkExport(style, width) {
@@ -63,7 +70,7 @@ try {
   const normal = await el('#scene').boundingBox();
   await click('#coverageToggle');
   await wait('#coverageNote');
-  assert.match(await text('#coverageNote'), /4,840/);
+  assert((await text('#coverageNote')).includes(snapshot.systems.filter(h=>h.dist && h.ra!=null && h.dec!=null).length.toLocaleString('zh-CN')));
   assert(await el('#coverageMap circle').count() > 20);
   await click('#coverageToggle');
   await el('#renderQuality').selectOption('performance');
@@ -82,6 +89,9 @@ try {
   assert.equal(await el('#cameraButton').getAttribute('data-state'),'running',await text('#cameraMessage'));
   await page.waitForFunction(() => document.getElementById('handCanvas').width >= 400,null,{ timeout:45000 });
   assert(page.workers().some(w => w.url().endsWith('/detect.js')));
+  await click('#handQuick');
+  await wait('#handDeck');
+  await click('#handDeck button:first-of-type');
   await click('#calibrate');
   await click('#hsCalibrate');
   assert.equal(await text('#hsCalibrate'), '取消校准');
@@ -213,6 +223,23 @@ try {
   await click('#timePause');
   await page.waitForFunction(()=>document.getElementById('timeReadout').textContent < '2024-02-29');
   await click('#timePause');
+  await click('#orbitsRow');
+  await click('#labelsRow');
+  await click('#openLogbook');
+  await click('#logbookSave');
+  await click('#logbookClose');
+  await click('#orbitsRow');
+  await click('#labelsRow');
+  await el('#timeRate').selectOption('1');
+  await click('#timeReverse');
+  await click('#openLogbook');
+  await click('#logbookFavorites');
+  await click('#logbookRows .lb-go[title^="太阳系"]');
+  assert.equal(await el('#timeRate').inputValue(),'30');
+  assert.equal(await el('#timeReverse').getAttribute('aria-pressed'),'true');
+  assert(!await el('#orbits').isChecked() && !await el('#labels').isChecked());
+  await click('#orbitsRow');
+  await click('#labelsRow');
   await click('#openLab');
   await el('#labSearch').fill('HD 80606 b');
   await el('#labSearch').press('Enter');
@@ -222,10 +249,16 @@ try {
   assert.match(await text('#labContent'),/HD 80606 b/);
   await click('#labContent .lab-visit');
   assert.equal(await text('#sceneTitle'),'HD 80606 b');
+  await click('#goPrev');
+  assert.equal(await text('#sceneTitle'),'太阳系');
+  await click('#goNext');
+  assert.equal(await text('#sceneTitle'),'HD 80606 b');
   await click('#openTour');
   await click('[data-route="1"]');
   await wait('#scene[data-view=sky]');
-  await click('#tourPause');
+  await el('#scene > canvas').first().hover();
+  await page.mouse.wheel(0,-120);
+  await page.waitForFunction(()=>document.getElementById('tourPause').innerText==='继续');
   await click('#tourNext');
   assert.equal(await el('#skyDepth').getAttribute('aria-pressed'),'true');
   await click('#tourNext');
@@ -283,6 +316,20 @@ try {
   await page.waitForFunction(() => document.getElementById('systemsLink').textContent.includes('系统目录'));
   assert.deepEqual(errors, []);
   console.log('Desktop smoke passed · camera worker, navigation, PNG, moons, models, lab, tours, catalog install and rollback');
+} catch (e) {
+  if (page && !page.isClosed()) {
+    const {mkdir,writeFile}=await import('node:fs/promises');
+    await mkdir('.build/diagnostics',{recursive:true});
+    const device=await page.evaluate(()=>{
+      const gl=document.querySelector('#scene > canvas')?.getContext('webgl2');
+      const ext=gl?.getExtension('WEBGL_debug_renderer_info');
+      return {view:document.querySelector('#scene')?.dataset.view,renderer:ext && gl.getParameter(ext.UNMASKED_RENDERER_WEBGL),
+        lost:gl?.isContextLost(),size:[gl?.drawingBufferWidth,gl?.drawingBufferHeight]};
+    }).catch(()=>null);
+    await writeFile('.build/diagnostics/smoke.json',JSON.stringify({step,device,failures,error:String(e)},null,2));
+    await page.screenshot({path:'.build/diagnostics/smoke.png',timeout:5000}).catch(()=>{});
+  }
+  throw e;
 } finally {
   await browser?.close();
   await server.close();

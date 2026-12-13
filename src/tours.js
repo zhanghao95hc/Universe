@@ -2,7 +2,7 @@ import { routes } from './tour-routes.js';
 import { createElement, Route } from 'lucide';
 import './platform.css';
 
-export function createTours({go, busy, host}) {
+export function createTours({go, busy, host, start}) {
   const open = document.createElement('button');
   open.id = 'openTour';
   open.append(createElement(Route),'科普导览');
@@ -12,7 +12,8 @@ export function createTours({go, busy, host}) {
   menu.setAttribute('aria-label','选择导览路线');
   menu.innerHTML = `<div><small>NEXUS ／ GUIDED TOUR</small><button id="tourClose">关闭</button></div>
     <h2>选择一条探索路线</h2>
-    <p>每站停留 12 秒。可暂停并自由操作，结束后留在当前画面。</p>`;
+    <p>手动调整视角会暂停导览。结束后可用上一位置回到起点。</p>
+    <label>每站停留 <select id="tourDuration"><option value="0">手动切站</option><option>10</option><option selected>12</option><option>20</option><option>30</option><option>60</option></select> 秒</label>`;
   const bar = document.createElement('section');
   bar.id = 'tourBar';
   bar.hidden = true;
@@ -24,7 +25,11 @@ export function createTours({go, busy, host}) {
   const get = id => bar.querySelector('#'+id);
   const next = get('tourNext'), prev = get('tourPrev'), play = get('tourPause');
   let journey, index, paused = false, elapsed = 0, timer, last;
-  const duration = 12000;
+  let duration = 12000;
+  const interrupt = e => {
+    if (e.target.closest('canvas,#targets,#skyLabels') && e.buttons) pause();
+  };
+  host.addEventListener('pointermove',interrupt);
   function pause(value = true) {
     if (bar.hidden) return;
     paused = value;
@@ -55,7 +60,7 @@ export function createTours({go, busy, host}) {
     const blocked = busy() || document.hidden || !!document.querySelector('dialog[open]');
     if (!paused && !blocked) elapsed += Math.min(300, now-last);
     last = now;
-    if (elapsed>=duration) jump(index+1);
+    if (!paused && !blocked && elapsed>=duration) jump(index+1);
     else bar.querySelector('i').style.width = (elapsed/duration*100)+'%';
   }
   for (const [i,route] of routes.entries()) {
@@ -66,9 +71,12 @@ export function createTours({go, busy, host}) {
       if (busy()) return;
       menu.close();
       end();
+      start?.();
+      const seconds = +menu.querySelector('select').value;
+      duration = (seconds || 12) * 1000;
       journey = route;
       bar.hidden = false;
-      pause(false);
+      pause(!seconds);
       jump(0);
       timer = setInterval(tick,100);
     };
@@ -83,5 +91,5 @@ export function createTours({go, busy, host}) {
   prev.onclick = () => jump(index-1);
   play.onclick = () => pause(!paused);
   get('tourExit').onclick = end;
-  return { end, pause, dispose() { end(); bar.remove(); menu.remove(); open.remove(); } };
+  return { end, pause, dispose() { host.removeEventListener('pointermove',interrupt); end(); bar.remove(); menu.remove(); open.remove(); } };
 }

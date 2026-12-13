@@ -87,6 +87,13 @@ export function previewGesture(event) {
     if (handCanvas.width === video.videoWidth) draw.drawImage(handCanvas, ...frame);
   }
   const gesture = event?.type;
+  if(event) {
+    const frames=p.frames;
+    frames.push({t:event.now,type:gesture});
+    while (frames[0].t < event.now-1000) frames.shift();
+    const stable=Math.round(100*frames.filter(f=>f.type===gesture && gesture!=='unknown').length/frames.length);
+    p.metrics.textContent=frames.length+' 帧/秒 · 推理 '+Math.round(event.latency||0)+' ms · 动作一致 '+stable+'%';
+  } else p.metrics.textContent='等待有效手部数据';
   pose.textContent = poseNames[gesture] || '等待单手进入画面';
   const pointing = gesture === 'point';
   dot.hidden = !pointing;
@@ -177,7 +184,7 @@ export function showHandSettings() {
           <i class="hs-target"></i><i class="hs-dot" hidden></i>
           <span class="hs-pose">摄像头未开启</span>
         </div>
-        <p class="hs-feedback"></p>
+        <p class="hs-feedback"></p><output id="hsMetrics"></output>
         <div class="hs-buttons">
           <button id="hsCamera"></button>
           <button id="hsCalibrate" disabled>五点自动校准</button>
@@ -211,7 +218,7 @@ export function showHandSettings() {
   const el = (selector) => dialog.querySelector(selector);
   const cameraButton = document.getElementById('cameraButton');
   const p = (preview = {
-    dialog,
+    dialog, frames:[], metrics:el('#hsMetrics'),
     draft: { ...saved },
     board: el('.hs-board'),
     target: el('.hs-target'),
@@ -237,7 +244,7 @@ export function showHandSettings() {
       height: reach + '%',
     });
     el('.hs-result').hidden = !p.undo;
-    el('.hs-result span').textContent = p.undo ? '已试用校准 · 范围 ' + reach + '%' : '';
+    el('.hs-result span').textContent = p.undo ? '已试用校准 · 范围 ' + reach + '% · 缩放门槛 '+p.draft.zoomTravel+'%' : '';
     p.start = null;
   }
   function sampling(active) {
@@ -258,7 +265,7 @@ export function showHandSettings() {
     el('.hs-result').hidden = active || !p.undo;
   }
   p.finish = (result) => {
-    p.undo = { reach: p.draft.reach, center: p.draft.center };
+    p.undo = { reach: p.draft.reach, center: p.draft.center, zoomTravel:p.draft.zoomTravel };
     Object.assign(p.draft, result);
     sampling(false);
     syncFields();

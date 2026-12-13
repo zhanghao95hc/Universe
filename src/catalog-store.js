@@ -84,6 +84,13 @@ export function validateSnapshot(data) {
   required(planets.size === count);
 }
 
+// Apply only to imported snapshots, so a bad system clock cannot disable bundled data.
+export function checkUpdate(data, atlas, now = Date.now()) {
+  const ceiling = Math.max(now, Date.parse(atlas?.bundledDate || atlas?.date || '') || 0) + 86400000;
+  if (Date.parse(data.date)>ceiling) throw Error('future');
+  if (atlas && (data.count < atlas.count * .8 || data.systems.length < atlas.all.length * .8)) throw Error('incomplete');
+}
+
 // A committed transaction is the single activation point. Never clear the
 // previous file while an incoming file is still being parsed or previewed.
 export async function catalogSlot(action = 'read', bytes) {

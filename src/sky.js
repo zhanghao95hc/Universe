@@ -33,7 +33,7 @@ export async function loadSky(options) {
 
 function createSky(
   data,
-  { canvas, renderer, texture, cancelAim, invalidate, activate, report, onSkyChange },
+  { canvas, renderer, texture, cancelAim, invalidate, activate, report, onSkyChange, remember },
 ) {
   const { stars, patterns } = data;
   const camera = new T.PerspectiveCamera(42, 1, 0.001, 9000);
@@ -80,13 +80,14 @@ function createSky(
     el.textContent = pattern.name;
     el.hidden = true;
     el.onclick = (e) => {
-      if (!moved(e)) show(pattern);
+      if (!moved(e)) { remember(); show(pattern); }
     };
     return { pattern, el };
   });
   const directory = createSkyDirectory({
     patterns,
     choose(id, match) {
+      remember();
       const p = patterns.find((p) => p.id === id);
       show(p, match && match.dist == null ? false : depth, true, match);
     },
@@ -372,7 +373,7 @@ function createSky(
   }
   dock.onclick = card.onclick = (e) => {
     const button = e.target.closest('[data-aim]');
-    if (button && !button.disabled) action(button.dataset.aim);
+    if (button && !button.disabled) activate(button.dataset.aim);
   };
   $('skyLink').onclick = () => open();
   function pick(x, y, hand) {

@@ -1,0 +1,41 @@
+name: Desktop checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run desktop:prepare
+      - run: node scripts/desktop-smoke.mjs
+        if: runner.os == 'Windows'
+      - name: Exercise native Electron and the offline protocol
+        shell: bash
+        run: |
+          npm install --prefix .build/runtime --no-save electron@45.7.0
+          node scripts/check-desktop-covers.mjs "$(node -p "require('./.build/runtime/node_modules/electron')")" .build/covers.png .build/app
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: diagnostics-${{ matrix.os }}
+          include-hidden-files: true
+          path: |
+            .build/diagnostics/
+            .build/covers.png
