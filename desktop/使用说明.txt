@@ -35,7 +35,9 @@ https://support.apple.com/zh-cn/102445
 Windows PowerShell    Get-FileHash -Algorithm SHA256 -LiteralPath "文件路径"
 macOS 终端            shasum -a 256 "文件路径"
 
-Universe 3.0
+Universe 4.0
+按 L 打开本星系群，按 G 自由飞行，按 T 打开天象剧场与轨道实验。Esc 退出当前窗口。
+版本与星表中可手动检查正式版。如有新版，选择适用的安装包下载，使用“校验已下载文件”在本机核对摘要。
 工作区可切换探索、教学、研究。按 I 切换沉浸视图。
 搜索与收藏中可创建个人导览路线、导入或导出 JSON 档案、手动检查正式版。
 相机图标可导出 PNG 或录制最长 120 秒的无声 WebM，只保留三维画面。

@@ -126,7 +126,7 @@ function createWindow() {
     minHeight: 620,
     backgroundColor: '#06111b',
     show: false,
-    webPreferences,
+    webPreferences:{...webPreferences,preload:path.join(__dirname,'platform.cjs')},
   });
   mainWindow = win;
   win.webContents.setWindowOpenHandler(openSource);

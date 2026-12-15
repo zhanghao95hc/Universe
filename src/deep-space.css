@@ -18,7 +18,7 @@
   left: clamp(16px, 1.7vw, 40px);
   pointer-events: auto;
 }
-#deepToggle, #deepSelect {
+#deepToggle, #deepSelect, #groupEntry {
   color: #cfdeef;
   background: #041322e6;
   border: 1px solid #315472;
@@ -29,6 +29,8 @@
 }
 #deepSelect { width: 144px; color: #f1d8ff; cursor: pointer; }
 #deepToggle svg { width: 15px; height: 15px; }
+#groupEntry {color:#8eecff}
+#groupEntry:hover, #groupEntry.aimed,
 #deepToggle[aria-pressed=true], #deepToggle.aimed, #deepToggle:hover {
   color: #f5c2ff;
   background: #28133ad9;

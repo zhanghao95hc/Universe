@@ -70,9 +70,11 @@ export function createDeepLayer(activate, invalidate) {
         <circle cx="10" cy="10" r="8"/><path d="m10 3 1.6 5.4L17 10l-5.4 1.6L10 17l-1.6-5.4L3 10l5.4-1.6Z"/>
       </svg>深空天体
     </button>
+    <button id="groupEntry" title="缩小到本星系群 (L)">本星系群 ↗</button>
     <select id="deepSelect" aria-label="进入深空天体" hidden></select>
   </div>`;
   const toggle = root.querySelector('button'), chooser = root.querySelector('select');
+  const group=root.querySelector('#groupEntry');
   chooser.add(new Option('选择目标 · ' + deepObjects.length, ''));
   const markers = new Map();
   for (const item of deepObjects) {
@@ -94,7 +96,7 @@ export function createDeepLayer(activate, invalidate) {
   scene.append(root);
   let enabled = false, visible = [], aimed;
   function mark(hit, progress = 0) {
-    const button = hit?.id === 'deep:toggle' ? toggle : markers.get(hit?.id);
+    const button = hit?.id === 'deep:toggle' ? toggle : hit?.id==='local-group'?group:markers.get(hit?.id);
     if (button !== aimed) aimed?.classList.remove('aimed');
     aimed = button;
     if (aimed) {
@@ -142,6 +144,9 @@ export function createDeepLayer(activate, invalidate) {
     if (x >= controls.offsetLeft - pad && x < controls.offsetLeft + toggle.offsetWidth + pad &&
         y >= controls.offsetTop - pad && y < controls.offsetTop + toggle.offsetHeight + pad)
       return { id: 'deep:toggle', name: enabled ? '收起深空天体' : '显示深空天体', button: true };
+    if(x>=controls.offsetLeft-pad&&x<controls.offsetLeft+group.offsetWidth+pad&&
+      y>=controls.offsetTop+group.offsetTop-pad&&y<controls.offsetTop+group.offsetTop+group.offsetHeight+pad)
+      return {id:'local-group',name:'本星系群',button:true};
     for (const { item, x: cx, y: cy } of visible) {
       if (Math.abs(y - cy) <= 12 + pad && x >= cx - 12 - pad && x <= cx + 50 + pad)
         return { id: item.id, name: item.name, button: true };

@@ -43,6 +43,9 @@ function sourceLink(url) {
     const u = new URL(url);
     if (!['http:', 'https:'].includes(u.protocol) || u.username || u.password || u.port) return null;
     if(u.href==='https://github.com/zhanghao95hc/Universe/releases/latest')return u.href;
+    // Only versioned builds of this project. Tag and filename must agree.
+    if(/^https:\/\/github\.com\/zhanghao95hc\/Universe\/releases\/download\/v(\d{1,5}\.\d{1,5}\.\d{1,5})\/Universe-\1-(?:Windows-x64-Setup\.exe|Windows-x64\.zip|macOS-(?:arm64|x64)\.zip)$/.test(u.href))
+      return u.href;
     if (!sourceSites.has(u.hostname)) return null;
     u.protocol = 'https:';
     return u.href;

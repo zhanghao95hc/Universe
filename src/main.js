@@ -512,6 +512,7 @@ if (studio) {
     if (arrows[k]) studio.transform('open', ...arrows[k]);
     else if (k === '+' || k === '=') studio.zoom(0.85);
     else if (k === '-') studio.zoom(1 / 0.85);
+    else if (k === 'l' && !e.repeat) $('groupEntry').click();
     else if (k === 't' && !e.repeat) $('launchTheater').click();
     else if (k === 'g' && !e.repeat) $('launchFlight').click();
     else if (k === 'r') reset();

@@ -1,5 +1,7 @@
 // Production assets, loopback only. Synthetic video never opens a physical camera.
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {installers} from '../src/distribution.js';
 import { chromium } from 'playwright-core';
 import { preview } from 'vite';
 import { readFileSync } from 'node:fs';
@@ -117,12 +119,33 @@ try {
     }),id+' must be clickable');
   }
   assert.ok(await el('footer .status').count());
+  await click('#groupEntry');
+  await wait('#theater[data-drawn="3"]');
+  assert.equal(await el('#lgPanel [data-galaxy]').count(),21);
+  await click('[data-galaxy="M31"]');
+  await wait('#lgPanel[data-target=M31]');
+  assert.match(await text('#lgPanel output'),/783 ± 25/);
+  await click('#lgNext');
+  await click('#lgNext');
+  await click('[data-galaxy="Peg"]');
+  await wait('#lgPanel[data-target=Peg]');
+  await click('#lgAll');
+  await click('[data-galaxy="MW"]');
+  await click('#lgHome');
+  await wait('#scene[data-view=overview]');
   await click('#launchTheater');
   for(const [mode,name] of ['horizon','pulsar','nebula'].entries()){
     await click('#theater [data-show="'+mode+'"]');
     await wait('#theater[data-drawn="'+mode+'"]');
     if(process.env.UNIVERSE_SHOTS)await page.screenshot({path:process.env.UNIVERSE_SHOTS+'/'+name+'.png'});
   }
+  await click('[data-show="4"]');
+  await wait('#theater[data-drawn="4"]');
+  await click('#benchDouble');
+  assert.match(await text('#benchValues'),/2.828 年/);
+  assert.match(await text('#benchValues'),/0.250 倍/);
+  await click('#benchEarth');
+  assert.match(await text('#benchValues'),/1.000 年/);
   await click('#thQuiet');
   assert.ok(await el('#thDesc').isHidden());
   await click('#thReset');
@@ -449,9 +472,18 @@ try {
     await click('#openCatalogUpdate');
   };
   await openUpdate();
-  await page.route('https://api.github.com/repos/zhanghao95hc/Universe/releases/latest',r=>r.fulfill({json:{tag_name:'v99.0.0'},headers:{'access-control-allow-origin':'*'}}));
+  const bundle=Buffer.from('mock release');
+  const release=installers('v99.0.0')[0];
+  const assets=[{name:release.name,browser_download_url:release.url,state:'uploaded',size:bundle.length,
+    digest:'sha256:'+createHash('sha256').update(bundle).digest('hex')}];
+  await page.route('https://api.github.com/repos/zhanghao95hc/Universe/releases/latest',r=>r.fulfill({json:{tag_name:'v99.0.0',assets},headers:{'access-control-allow-origin':'*'}}));
   await click('#checkProgram');
   await page.waitForFunction(()=>document.querySelector('#programReport').textContent.includes('可下载新版本'));
+  assert.equal(await el('#installers a').getAttribute('href'),release.url);
+  for(const [buffer,expected] of [[Buffer.from('xxxx release'),'不一致'],[bundle,'摘要一致']]){
+    await el('#installers input').setInputFiles({name:'test.bin',mimeType:'application/octet-stream',buffer});
+    await page.waitForFunction(s=>document.querySelector('#installers output:last-child').textContent.includes(s),expected);
+  }
   const archive = readFileSync(new URL('../public/catalog/exoplanets.json.gz', import.meta.url));
   const file = buffer => el('#archiveFile').setInputFiles({name:'catalog.gz',mimeType:'application/gzip',buffer});
   await file(archive.subarray(0,800));
@@ -487,7 +519,7 @@ try {
   await click('#systemsLink');
   await page.waitForFunction(() => document.getElementById('systemsLink').textContent.includes('系统目录'));
   assert.deepEqual(errors, []);
-  console.log('Desktop smoke passed · single hand worker, locked zoom, Gaia, HZ, dates, vantage, photos, backup, WebM, PNG, lab, tours and rollback');
+  console.log('Desktop smoke passed · single hand worker, locked zoom, Gaia, flight, theater, local group, orbits, HZ, dates, vantage, photos, backup, WebM, PNG, lab, tours, installer verification and rollback');
 } catch (e) {
   if (page && !page.isClosed()) {
     const {mkdir,writeFile}=await import('node:fs/promises');

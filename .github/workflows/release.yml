@@ -84,5 +84,5 @@ jobs:
           cp 使用说明.txt Universe-Quickstart-zh-CN.txt
           gh release create "$GITHUB_REF_NAME" --verify-tag --repo "$GITHUB_REPOSITORY" \
             --title "Universe $GITHUB_REF_NAME" --generate-notes \
-            --notes "Windows x64 · macOS arm64 / Intel。请先查阅使用说明并核对 SHA-256。Windows 未签名，macOS 采用临时签名，未经 Apple 公证。" \
+            --notes-file Release.md \
             Universe-*.zip Universe-*.exe SHA256SUMS.txt Universe-Quickstart-zh-CN.txt

@@ -36,6 +36,8 @@ try {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.waitForSelector('#systemsLink:enabled,#renderError:not([hidden])',{state:'attached'});
   assert.deepEqual(await app.evaluate(({ app }) => [app.getVersion(), app.isPackaged]), [version, !appPath]);
+  assert.equal(await page.evaluate(()=>window.universeTarget),
+    await app.evaluate(()=>process.platform+'-'+process.arch));
   const unavailable=await page.locator('#renderError').isVisible();
   console.log('WebGL ready',!unavailable,'reason',await page.locator('#renderError').getAttribute('data-reason'));
   if(unavailable){
@@ -66,6 +68,9 @@ try {
   await page.locator('#gaiaToggle').click();
   await page.locator('#launchTheater').click();
   await page.locator('#theater[data-drawn="0"]').waitFor();
+  await page.locator('#theater [data-show="3"]').click();
+  await page.locator('[data-galaxy=M31]').click();
+  await page.locator('#lgPanel[data-target=M31]').waitFor();
   await page.locator('#thExit').click();
   await page.locator('#launchFlight').click();
   await page.locator('#flSample:enabled').waitFor();

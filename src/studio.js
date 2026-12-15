@@ -200,6 +200,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     close:resetTiming,
   });
   const theater=mountTheater($('viewport'),{
+    enter(){navigate({mode:'overview'});},
     onStart(){tours.pause();cancelAim();}, close:resetTiming,
   });
   let neighbors=[];
@@ -848,6 +849,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
       frame(true);
       return;
     }
+    if (id === 'local-group')return $('groupEntry').click();
     if (id === 'deep:toggle') return deep.action(id);
     if (id?.startsWith('deep:')) {
       const object = deepObjects.find(o => o.id === id);

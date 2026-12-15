@@ -1,4 +1,5 @@
 import {version} from '../package.json';
+import {available,checkFile} from './distribution.js';
 import {newer} from './expedition.js';
 import { checkUpdate } from './catalog-store.js';
 import { archiveURL, catalogSlot, maxDownload, readLimited } from './catalog-store.js';
@@ -16,7 +17,8 @@ export function createCatalogDialog(logbook) {
     <div><small>PSCompPars ／ NASA Exoplanet Archive</small><button id="updateClose">关闭</button></div>
     <h2>Universe ${version}</h2>
     <div><button id="checkProgram">检查程序版本</button><a href="https://github.com/zhanghao95hc/Universe/releases/latest" target="_blank" rel="noopener">前往正式版下载页 ↗</a></div>
-    <p id="programReport" role="status">点击后只读取 GitHub 正式版编号，不自动安装。</p>
+    <p id="programReport" role="status">点击后读取 GitHub 正式版和安装包清单。下载由你发起，文件在本机校验。</p>
+    <section id="installers" hidden></section>
     <h2>系外行星星表</h2>
     <p id="archiveVersion"></p>
     <p>仅在点击检查时向 Universe 的 GitHub 仓库请求星表。也可导入本机的 exoplanets.json.gz 文件。更新只保存在这台设备。</p>
@@ -27,15 +29,59 @@ export function createCatalogDialog(logbook) {
     <button id="applyArchive" hidden>安装并重新加载</button>`;
   const $ = id => dialog.querySelector('#'+id);
   const status = $('archiveReport'), apply = $('applyArchive'), revert = $('revertArchive');
+  const downloads=$('installers');
+  function presentBuilds(release){
+    const links=available(release,window.universeTarget);
+    if(!links.length)return;
+    const select=document.createElement('select');
+    select.setAttribute('aria-label','选择安装包');
+    for(const a of links)select.add(new Option((a.match?'当前平台 · ':'')+a.label));
+    const link=document.createElement('a'),hash=document.createElement('output');
+    link.rel='noopener noreferrer';link.target='_blank';
+    const choose=document.createElement('button'),file=document.createElement('input');
+    const result=document.createElement('output');
+    choose.textContent='校验已下载文件';
+    file.type='file';file.hidden=true;
+    downloads.replaceChildren(select,link,hash,choose,file,result);
+    let epoch=0;
+    select.onchange=()=>{
+      epoch++;
+      const a=links[select.selectedIndex];
+      link.href=a.url;
+      link.textContent='下载 '+(a.size/1048576).toFixed(1)+' MiB ↗';
+      hash.textContent=a.hash?'SHA-256　'+a.hash:'请从正式版下载页核对 SHA256SUMS.txt。';
+      choose.hidden=!a.hash||a.size>512*1024*1024;
+      choose.disabled=false;file.value='';result.textContent='';
+    };
+    choose.onclick=()=>file.click();
+    file.onchange=async()=>{
+      const item=file.files?.[0];
+      if(!item)return;
+      const id=++epoch;
+      choose.disabled=true;
+      result.textContent='正在本机计算 SHA-256…';
+      try{
+        const ok=await checkFile(item,links[select.selectedIndex]);
+        if(id===epoch)result.textContent=ok?'文件与正式版摘要一致。':'文件与所选安装包不一致，请勿运行。';
+      }catch{
+        if(id===epoch)result.textContent='读取失败，请使用系统工具核对文件。';
+      }finally{if(id===epoch){choose.disabled=false;file.value='';}}
+    };
+    select.onchange();
+    downloads.hidden=false;
+  }
   $('checkProgram').onclick=async()=>{
     const check=$('checkProgram'),out=$('programReport');
-    check.disabled=true;
+    check.disabled=true;downloads.hidden=true;downloads.replaceChildren();
     out.textContent='正在检查版本…';
     try{
       const res=await fetch('https://api.github.com/repos/zhanghao95hc/Universe/releases/latest',{signal:AbortSignal.timeout(12000),credentials:'omit',redirect:'error'});
       if(!res.ok)throw Error();
       const release=await res.json();
-      out.textContent=(newer(release.tag_name,version)?'可下载新版本 ':'当前程序已达到或高于正式版 ')+release.tag_name;
+      const upgrade=newer(release.tag_name,version);
+      if(release.draft||release.prerelease)throw Error();
+      out.textContent=(upgrade?'可下载新版本 ':'当前程序已达到或高于正式版 ')+release.tag_name;
+      if(upgrade)presentBuilds(release);
     }catch{out.textContent='暂时无法检查，可打开下载页手动查看。';}
     finally{check.disabled=false;}
   };

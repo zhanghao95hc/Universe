@@ -76,3 +76,9 @@
   #tourBar div {gap:5px;}
   #tourBar button {padding:0 5px;}
 }
+
+#installers{padding:14px 16px;background:#0b1e2c;border-left:2px solid #49e2fe}
+#installers a{margin-left:14px;color:#70edff}
+#installers select{background:#06111f;color:#cde9ff;padding:6px;border:1px solid #427084}
+#catalogDialog #installers output{margin:8px 0;color:#b8d9ec;user-select:all}
+#catalogDialog #installers output:last-child{color:#ffd38c}

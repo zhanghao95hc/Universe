@@ -53,7 +53,7 @@ if ((await lstat(path.dirname(staging))).isSymbolicLink()) throw new Error('Unex
 await rm(staging, { recursive: true, force: true });
 await mkdir(staging);
 await cp(source, path.join(staging, 'dist'), { recursive: true });
-for (const name of ['main.cjs', 'policy.cjs']) {
+for (const name of ['main.cjs', 'policy.cjs', 'platform.cjs']) {
   await copyFile(path.join(root, 'desktop', name), path.join(staging, name));
 }
 const metadata = { name: 'universe', productName: 'Universe', version, main: 'main.cjs', private: true };
