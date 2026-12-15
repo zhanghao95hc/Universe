@@ -262,7 +262,11 @@ const sphereFragment = `
       float plasma = smoothstep(.24,.93,flux);
       vec3 color = mix(vec3(.64,.048,.002),vec3(1.5,.58,.035),plasma);
       color += vec3(.16,.42,.32)*pow(plasma,4.);
-      color *= .58+.42*sqrt(facing);
+      // Penumbra and dark umbra. Follow the existing texture drift.
+      float activity = texture(structure,p*.24+drift*.36).r + .13*(granules-.5);
+      float spots = .37*smoothstep(.79,.86,activity)+.46*smoothstep(.86,.90,activity);
+      color *= (.58+.42*sqrt(facing))*(1.-spots*detail);
+      color += detail*vec3(.41,.20,.045)*pow(fine,4.)*smoothstep(.5,.75,activity);
       color += vec3(.69,.23,.035)*pow(1.-facing,8.);
     #else
       vec3 light = normalize(vLight);
@@ -270,7 +274,10 @@ const sphereFragment = `
       float daylight = smoothstep(-.17, .32, cosine);
       #ifdef GIANT
         float flow = texture(structure,p*vec3(.8,5.8,.8)+.01*phase).r;
-        base *= .94 + .12*flow;
+        float jets = texture(structure,p*vec3(1.4,12.,1.4)+.07*flow-.009*phase).r;
+        float micro = texture(structure,p*vec3(3.7,22.,3.7)+jets*.081).r;
+        float detail = 1.-smoothstep(.003,.03,length(fwidth(p)));
+        base *= .94+.12*flow+detail*(.19*(jets-.5)+.10*(micro-.5));
       #endif
       #ifdef ROCKY
         // Directional microrelief estimated from albedo, not a height dataset.
@@ -301,6 +308,9 @@ const sphereFragment = `
         float mirror = max(0.,dot(reflect(-light,n),eye));
         float glint = .85*pow(mirror,128.)+.14*pow(mirror,18.);
         color += vec3(1.,.94,.77)*water*glint*(.7+.53*sparkle)*daylight;
+        // Sunlight through the atmosphere at the terminator, strongest near the limb.
+        float edge = exp(-58.*cosine*cosine)*pow(1.-facing,1.6);
+        color += edge*vec3(.95,.29,.088);
         vec3 cities = texture2D(night,st).rgb;
         color += cities * vec3(2.15,1.82,1.46) * (1.-smoothstep(-.25,.03,cosine));
         color += vec3(.045,.25,.94)*pow(1.-facing,3.3)*(.18+daylight);

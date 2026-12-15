@@ -149,7 +149,7 @@ export function mountUI() {
  </aside>
  <section id="viewport" aria-label="三维交互视图">
   <div class="viewport-head"><nav id="trail" aria-label="星图导航"></nav>
-   <div class="tools"><div class="journey">${tool('goPrev', 'chevron-left', '上一位置 (Alt+←)')}${tool('goNext', 'chevron-right', '下一位置 (Alt+→)')}</div><button id="launchFlight" title="自由飞行 (G)" aria-label="自由飞行 (G)">${icon('plane')}飞行</button>${tool('immersive', 'panel-left-close', '沉浸探索 (I)')}${tool('screenshot', 'camera', '保存三维画面')}${tool('fullscreen', 'maximize', '全屏')}</div>
+   <div class="tools"><div class="journey">${tool('goPrev', 'chevron-left', '上一位置 (Alt+←)')}${tool('goNext', 'chevron-right', '下一位置 (Alt+→)')}</div><button id="launchTheater" title="天象剧场 (T)" aria-label="天象剧场 (T)">天象</button><button id="launchFlight" title="自由飞行 (G)" aria-label="自由飞行 (G)">${icon('plane')}飞行</button>${tool('immersive', 'panel-left-close', '沉浸探索 (I)')}${tool('screenshot', 'camera', '保存三维画面')}${tool('fullscreen', 'maximize', '全屏')}</div>
   </div>
   <div id="scene">
    <div class="scene-label"><small id="eyebrow"></small><h1 id="sceneTitle"></h1><span id="subtitle"></span>

@@ -1,9 +1,7 @@
 main.exploring { grid-template-columns: minmax(0,1fr); padding: 0; }
 main.exploring > aside, #handMonitor, #viewport:fullscreen #immersive { display: none; }
-#scene[data-view='overview'] #browseSystems { right: calc(var(--gap) + 132px); }
-#scene[data-view='overview'] #skyEntry { right: calc(var(--gap) + 176px); }
-#viewport:fullscreen #scene[data-view='overview'] #browseSystems { right: calc(var(--gap) + 88px); }
-#viewport:fullscreen #scene[data-view='overview'] #skyEntry { right: calc(var(--gap) + 132px); }
+#scene[data-view='overview'] #browseSystems { right: calc(var(--gap) + var(--toolSpan, 268px) + 6px); }
+#scene[data-view='overview'] #skyEntry { right: calc(var(--gap) + var(--toolSpan, 268px) + 50px); }
 #immersive[aria-pressed='true'] { color: var(--accent); border-color: #20b5c9; }
 main:is(.exploring,[data-workspace=research]) #handMonitor, #viewport:fullscreen #handMonitor {
   display: grid; position: absolute; z-index: 5;

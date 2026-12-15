@@ -110,6 +110,24 @@ try {
   await click('#gaiaToggle');
   await click('#overview');
   await wait('#scene[data-view=overview]');
+  for(const id of ['skyEntry','browseSystems','launchFlight','launchTheater']){
+    assert.ok(await el('#'+id).evaluate(b=>{
+      const r=b.getBoundingClientRect();
+      return b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+    }),id+' must be clickable');
+  }
+  assert.ok(await el('footer .status').count());
+  await click('#launchTheater');
+  for(const [mode,name] of ['horizon','pulsar','nebula'].entries()){
+    await click('#theater [data-show="'+mode+'"]');
+    await wait('#theater[data-drawn="'+mode+'"]');
+    if(process.env.UNIVERSE_SHOTS)await page.screenshot({path:process.env.UNIVERSE_SHOTS+'/'+name+'.png'});
+  }
+  await click('#thQuiet');
+  assert.ok(await el('#thDesc').isHidden());
+  await click('#thReset');
+  await page.keyboard.press('Escape');
+  await el('#theater').waitFor({state:'hidden'});
   await click('#launchFlight');
   await wait('#flight[open]');
   await el('#flSample:enabled').waitFor({timeout:60000});

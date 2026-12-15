@@ -35,6 +35,7 @@ import { createPoster } from './poster.js';
 import { createLab } from './lab.js';
 import { createCatalogDialog } from './catalog-dialog.js';
 import { createDeck } from './hand-deck.js';
+import {mountTheater} from './theater.js';
 import {mountFlight} from './flight.js';
 import { makeJourney, readDisplay, restoreDisplay, cluster } from './journey.js';
 import { createTours } from './tours.js';
@@ -186,11 +187,20 @@ export function createStudio({ onView, report, notify, cancelAim }) {
   const coverage = coverageLayer(invalidate);
   const deep = createDeepLayer(activate, invalidate);
   const deck = createDeck(host,activate);
+  const tools=$('viewport').querySelector('.tools');
+  // Keep the map controls clear of the toolbar, including in fullscreen.
+  const toolSize=new ResizeObserver(()=>{
+    host.style.setProperty('--toolSpan',Math.ceil(tools.getBoundingClientRect().width)+'px');
+  });
+  toolSize.observe(tools);
   const free=mountFlight($('viewport'),{
     catalog:()=>atlas, current:()=>system,
     onStart(){ tours.pause(); cancelAim(); },
     enter(id){navigate({mode:'solar',system:id==='solar'?null:id});},
     close:resetTiming,
+  });
+  const theater=mountTheater($('viewport'),{
+    onStart(){tours.pause();cancelAim();}, close:resetTiming,
   });
   let neighbors=[];
   const visits = makeJourney();
@@ -1530,7 +1540,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     invalidate();
   }
   function render(now) {
-    if (halted || document.hidden || free.active()) return;
+    if (halted || document.hidden || free.active() || theater.active()) return;
     const before = !!flight;
     const aiming =
       locked || targets.hovered() || explorer.isOpen() || !!document.querySelector('dialog[open]');
@@ -1761,7 +1771,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     if(!halted && !document.hidden && lastDraw===now)recording.frame(now);
   });
   return {
-    flightInput:free.hand,
+    flightInput:(modal,event)=>free.hand(modal,event)||theater.hand(modal,event),
     dialogPoint:deck.point,
     setView(...args) {
       remember();
@@ -1803,7 +1813,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     dispose() {
       destroyed = true;
       document.removeEventListener('visibilitychange', resetTiming);
-      free.dispose();deck.dispose();
+      toolSize.disconnect();theater.dispose();free.dispose();deck.dispose();
       quality.dispose();
       logbook.dispose();
       timeline.dispose();

@@ -5,7 +5,7 @@ import './hand-deck.css';
 
 // Only opt in non-destructive controls. Never dwell on downloads, external links,
 // data installation, camera permissions or actions which erase user data.
-const allowed = '#observation button,#vantageClose,#measureClose,#lab button,#tourMenu button,#logbookClose,#logbookFavorites,#logbookExplore,#logbookHistory,#logbookSave,.lb-go,.ef-close,#exoFacts button,#posterClose,#posterArt,#posterClean,#posterScience,#handDeck button';
+const allowed = '#theater button,#observation button,#vantageClose,#measureClose,#lab button,#tourMenu button,#logbookClose,#logbookFavorites,#logbookExplore,#logbookHistory,#logbookSave,.lb-go,.ef-close,#exoFacts button,#posterClose,#posterArt,#posterClean,#posterScience,#handDeck button';
 export function createDeck(host, activate) {
   const get = id=>document.getElementById(id);
   const toggle=document.createElement('button');
@@ -47,7 +47,7 @@ export function createDeck(host, activate) {
     }
   }
   toggle.onclick=()=>{
-    const items=[['launchFlight','自由飞行'],['goPrev','上一位置'],['goNext','下一位置'],['openLogbook','搜索与收藏'],
+    const items=[['launchFlight','自由飞行'],['launchTheater','天象剧场'],['goPrev','上一位置'],['goNext','下一位置'],['openLogbook','搜索与收藏'],
       ['openLab','行星对比'],['openTour','科普导览'],['screenshot','海报预览'],
       ['overview','银河系'],['constellations','星座'],['solarLink','太阳系'],['timePause',get('timePause').textContent+'公转'],
       ['facts','天体数据'],['reset','视角复位']].map(([id,title])=>[title,()=>get(id).click(),

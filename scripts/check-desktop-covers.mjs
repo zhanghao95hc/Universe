@@ -64,6 +64,9 @@ try {
   await page.locator('#gaiaToggle').click();
   await page.waitForFunction(()=>/已加载 [1-9]/.test(document.getElementById('gaiaCount').textContent));
   await page.locator('#gaiaToggle').click();
+  await page.locator('#launchTheater').click();
+  await page.locator('#theater[data-drawn="0"]').waitFor();
+  await page.locator('#thExit').click();
   await page.locator('#launchFlight').click();
   await page.locator('#flSample:enabled').waitFor();
   await page.locator('#flightClose').click();

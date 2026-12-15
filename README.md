@@ -4,7 +4,9 @@
 
 **[下载最新桌面版](https://github.com/zhanghao95hc/Universe/releases/latest)** · [选择 Windows 或 Mac 版本](#桌面版)
 
-> **main 开发版 3.2**　按 G 或点「飞行」进入独立近邻飞行视图。搜索 Gaia DR3 编号或恒星系统名称，点击星点或食指停留巡航。WASD、滚轮和拖动控制位置与朝向，空格或剪刀手刹停，Esc 返回原视角。只在飞行模式按需加载完整样本，静止后恢复全部星点。
+> **main 开发版 3.3**　按 T 打开天象剧场，拖动或张掌旋转、滚轮或单手缩放，食指停留切换场景。可暂停、复位、隐藏说明。黑洞的弯曲光路和亮度差、脉冲星的磁场和光束、星云的气体和尘埃均为教学示意，无测量用途。物理背景参考 NASA [黑洞结构](https://science.nasa.gov/universe/black-holes/anatomy/)和[脉冲星](https://science.nasa.gov/mission/hubble/science/science-behind-the-discoveries/hubble-pulsars/)。恒星颗粒、黑子与行星大气细节为程序化表现。
+
+> **3.2**　按 G 或点「飞行」进入独立近邻飞行视图。搜索 Gaia DR3 编号或恒星系统名称，点击星点或食指停留巡航。WASD、滚轮和拖动控制位置与朝向，空格或剪刀手刹停，Esc 返回原视角。只在飞行模式按需加载完整样本，静止后恢复全部星点。
 
 > **3.1**　Gaia 在后台分区解码，支持自动重试和失败后手动重试。弹窗和主画面统一使用短暂丢手暂停，重新指向原目标可续计。下方提供最近正式发行的安装包。
 

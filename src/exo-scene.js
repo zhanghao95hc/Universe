@@ -143,7 +143,9 @@ const fragment = `
       float grain = field3(185.*p + 1.1*cell);
       float hot = smoothstep(.31,.81,cell*.60 + grain*.18 + convection*.22);
       rgb = midTone * (.63 + .78 * hot) + vec3(.59, .47, .37) * hot * hot;
-      rgb *= .73 + .27 * sqrt(facing);
+      float spot = smoothstep(.69,.8,convection+.14*(cell-.5));
+      rgb *= (.54 + .46 * sqrt(facing))*(1.-spot*.63);
+      rgb += .37*midTone*pow(grain,3.)*smoothstep(.52,.75,convection);
       rgb += midTone * .67 * pow(1. - facing, 6.);
     #else
       float clouds = terrain(p * 5.8);

@@ -3,6 +3,7 @@ import {recordAt,galacticPc,distanceText,equatorial} from './flight-data.js';
 import {createPointDwell,createDwell} from './navigation.js';
 import {dwellMs} from './hand-settings.js';
 import './flight.css';
+import {photosphere} from './photosphere.js';
 
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fmt=(n,k=2)=>n.toLocaleString('zh-CN',{maximumFractionDigits:k});
@@ -53,7 +54,7 @@ export function mountFlight(viewport,{catalog,current,onStart,enter,close}){
   let renderer,worker,cloud,data,target,cruise,epoch=0,raf,prev,down,drag,dirty,step=1;
   let speed=0,selected=-1,aim,request=0,lastPick=0,lastDraw=0,shoot,resetHold;
   const status=s=>el('#flightLoad').textContent=s;
-  const body=new T.Mesh(new T.SphereGeometry(1,48,32),new T.MeshBasicMaterial({color:0xffc376}));
+  const body=new T.Mesh(new T.SphereGeometry(1,48,32),photosphere());
   const halo=new T.Sprite(new T.SpriteMaterial({blending:T.AdditiveBlending,depthWrite:false}));
   const image=document.createElement('canvas');image.width=image.height=128;
   const ctx=image.getContext('2d'),grad=ctx.createRadialGradient(64,64,0,64,64,64);
@@ -149,7 +150,8 @@ export function mountFlight(viewport,{catalog,current,onStart,enter,close}){
       if(t>=1){camera.position.copy(cruise.dest);stop();}
     }
     const stride=cloud&&(cruise||keys.size||drag)?4:1;
-    if(!dirty && stride===step)return;
+    const closeup=camera.position.distanceToSquared(target.position)<1e-8;
+    if(!dirty && stride===step && !(closeup&&!reduced()&&now-lastDraw>50))return;
     if(now-lastDraw<24)return;
     dirty=false;lastDraw=now;
     if(cloud&&stride!==step){
@@ -158,6 +160,7 @@ export function mountFlight(viewport,{catalog,current,onStart,enter,close}){
     }
     const r=camera.position.distanceTo(target.position);
     const size=Math.max(.0000018,r*.004);
+    body.material.uniforms.phase.value=reduced()?0:now/1000;
     body.scale.setScalar(size);halo.scale.setScalar(size*10);
     renderer.render(scene,camera);
     const p=target.position.clone().project(camera);
