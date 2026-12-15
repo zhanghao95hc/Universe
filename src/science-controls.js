@@ -8,7 +8,7 @@ export function mountInstruments(host,{onScale,onGaia}) {
   const get=id=>document.getElementById(id);
   const box=document.createElement('div');
   box.id='instruments';
-  box.innerHTML=`<div id="mapScience"><button id="gaiaToggle" aria-pressed="false">Gaia DR3</button><button id="measureOpen">星际测距</button><small id="gaiaCount" hidden></small></div>
+  box.innerHTML=`<div id="mapScience"><button id="gaiaToggle" aria-pressed="false">Gaia DR3</button><button id="measureOpen">星际测距</button><small id="gaiaCount" hidden></small><button id="retryGaia" hidden>重试失败分区</button></div>
     <div id="orbitScience" hidden><select id="scaleMode" aria-label="轨道比例">
     <option value="display">沉浸展示</option><option value="teaching">科教比例</option><option value="physical">真实比例</option></select>
     <button id="zoneToggle" aria-pressed="false" title="按类地行星模型估计，非生命判定">宜居带</button>

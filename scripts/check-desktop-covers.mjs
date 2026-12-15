@@ -1,7 +1,7 @@
 // Exercise Electron's universe:// handler. Vite serves its own MIME types and
 // cannot detect an image missing from the desktop protocol's type table.
 import { _electron as electron } from 'playwright-core';
-import { mkdtemp, readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, realpath, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
@@ -9,13 +9,17 @@ import assert from 'node:assert/strict';
 const [exe, screenshot, appPath] = process.argv.slice(2);
 if (!exe) throw Error('Usage: node scripts/check-desktop-covers.mjs <Universe.exe> [screenshot.png]');
 const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url)));
-const profile = await mkdtemp(path.resolve('.build/cover-test-'));
-const app = await electron.launch({
+const base=path.resolve('.build');
+await mkdir(base,{recursive:true});
+if(await realpath(base)!==base) throw Error('Unexpected build directory link');
+const profile = await mkdtemp(path.join(base,'cover-test-'));
+let app;
+try {
+  app = await electron.launch({
   executablePath: exe==='--runtime' ? createRequire(import.meta.url)('../.build/runtime/node_modules/electron') : path.resolve(exe),
   args: [...(appPath?[path.resolve(appPath)]:[]), '--user-data-dir=' + profile, '--no-first-run', '--enable-unsafe-swiftshader',...(process.env.CI?['--use-gl=angle','--use-angle=swiftshader','--ignore-gpu-blocklist']:[])],
   timeout: 90000,
 });
-try {
   const page = await app.firstWindow({ timeout: 60000 });
   await app.evaluate(({BrowserWindow})=>{
     const w=BrowserWindow.getAllWindows()[0];
@@ -125,12 +129,16 @@ try {
   console.log('Universe', version, 'packaged covers decoded and models opened', covers);
   }
 } catch(error){
-  const page=app.windows()[0];
+  const page=app?.windows()[0];
   if(page) {
     console.error(await page.evaluate(()=>[innerWidth,innerHeight,document.body.innerText.slice(0,640)]).catch(()=>[]));
     if(screenshot)await page.screenshot({path:screenshot,timeout:8000}).catch(()=>{});
   }
   throw error;
 } finally {
-  await app.close();
+  try { await app?.close(); } finally {
+    if(path.dirname(profile)!==base || await realpath(profile)!==profile ||
+      !/^cover-test-[a-zA-Z0-9]{6}$/.test(path.basename(profile))) throw Error('Unexpected profile path');
+    await rm(profile,{recursive:true,maxRetries:6,retryDelay:250});
+  }
 }

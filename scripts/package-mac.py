@@ -154,7 +154,7 @@ def sign_bundle(tool, app):
         (framework / "Resources").rmdir()
 
 
-def make_zip(output, app, links, executables):
+def make_zip(output, app, links, executables, compression=zipfile.ZIP_DEFLATED):
     # ZipInfo defaults to DOS attributes on Windows. Explicit Unix metadata
     # lets Archive Utility restore the original framework structure and modes.
     with zipfile.ZipFile(output, "w") as z:
@@ -165,7 +165,7 @@ def make_zip(output, app, links, executables):
             if isinstance(data, bytes):
                 z.writestr(entry, data)
             else:
-                entry.compress_type = zipfile.ZIP_DEFLATED
+                entry.compress_type = compression
                 with data.open("rb") as src, z.open(entry, "w") as dst:
                     shutil.copyfileobj(src, dst, 1024 * 1024)
 

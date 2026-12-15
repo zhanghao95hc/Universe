@@ -1,81 +1,175 @@
 import {Vector3,Group} from 'three';
-import {SUN_X} from './stellar-data.js';
-import {parsecsToScene} from './exo-atlas.js';
-const unit=parsecsToScene(1), side=250;
+import {SUN_X,WORLD_PER_PC} from './stellar-data.js';
+import {decodeTile,tileDistance} from './gaia-tile.js';
+export {decodeTile,tileDistance};
 
-export function decodeTile(buffer,cell) {
-  if (buffer.byteLength !== cell.count*8) throw Error('Gaia 分区长度异常');
-  const data=new DataView(buffer),n=cell.count;
-  const positions=new Float32Array(n*3),colors=new Uint8Array(n*3),metrics=new Float32Array(n*2);
-  for(let i=0;i<n;i++) {
-    const off=i*8;
-    let r2=0;
-    for(let j=0;j<3;j++) {
-      const pc=(cell.key[j]+data.getUint16(off+j*2,true)/65535)*side;
-      r2+=pc*pc;
-      positions[3*i+j]=pc*unit+(j?0:SUN_X);
+const base='/catalog/gaia/';
+const key=c=>c.key.join('_');
+
+// Keep an existing sector on near ties. Without hysteresis at the origin,
+// even 0.01 pc of movement can replace four complete buffers.
+export function selectCells(cells,local,pc,held) {
+  if(pc>1100)return [];
+  return cells.map(cell=>{
+    const d=tileDistance(cell.key,local);
+    const margin=held.has(key(cell))?Math.min(10,pc*.08):0;
+    return {cell,d:d-margin};
+  }).filter(a=>a.d<=pc*1.5).sort((a,b)=>a.d-b.d).slice(0,12).map(a=>a.cell);
+}
+
+export async function fetchVerified(url,signal,sha) {
+  const res=await fetch(url,{signal,cache:'no-cache'});
+  if(!res.ok)throw Error('HTTP '+res.status);
+  if(!sha)return res.json();
+  const bytes=await res.arrayBuffer();
+  const hash=await crypto.subtle.digest('SHA-256',bytes);
+  if(Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')!==sha)
+    throw Error('校验失败');
+  return bytes;
+}
+
+function decoder(){
+  const queue=new Map();
+  let seq=0,worker,offline=false;
+  function stop(){
+    worker?.terminate();
+    worker=null;
+    for(const task of queue.values())task.reject(Error('解码已中止'));
+    queue.clear();
+  }
+  function decode(buffer,cell) {
+    if(!worker && !offline && typeof Worker!=='undefined'){
+      try {
+        worker=new Worker(new URL('./gaia-worker.js',import.meta.url),{type:'module'});
+        worker.onmessage=({data:{id,tile,error}})=>{
+          const task=queue.get(id);
+          queue.delete(id);
+          if(task)error?task.reject(Error(error)):task.resolve(tile);
+        };
+        worker.onerror=()=>{offline=true;stop();};
+      } catch {offline=true;}
     }
-    const c=data.getUint8(off+6), g=data.getUint8(off+7)/10;
-    const warm=c===255?.45:Math.min(1,Math.max(0,(c-40)/146));
-    colors.set([165+90*Math.min(1,2*warm),218-70*warm,255-149*warm],i*3);
-    const r=Math.sqrt(r2);
-    metrics[i*2]=Math.max(.02,Math.min(1,(13-g+5*Math.log10(r/10))/14));
-    metrics[i*2+1]=r;
+    if(!worker)return decodeTile(buffer,cell);
+    return new Promise((resolve,reject)=>{
+      const id=++seq;
+      queue.set(id,{resolve,reject});
+      worker.postMessage({id,buffer,cell},[buffer]);
+    });
   }
-  return {positions,colors,metrics};
+  return {decode,stop};
 }
-export function tileDistance(key,p) {
-  return Math.hypot(...key.map((k,i)=>Math.max(0,Math.abs((k+.5)*side-p.getComponent(i))-side/2)));
-}
+
 export function gaiaLayer(create,invalidate) {
-  const group=new Group(), jobs=new Map(),controller=new AbortController(), local=new Vector3();
-  const base='/catalog/gaia/';
-  let cells, pending=false,last='',enabled=false;
-  function drop(mesh) {
-    group.remove(mesh);
-    mesh.geometry.dispose();
-    mesh.material.dispose();
+  const group=new Group(),jobs=new Map(),local=new Vector3(),pool=decoder();
+  const retry=globalThis.document?.getElementById('retryGaia'),label=globalThis.document?.getElementById('gaiaCount');
+  let cells,indexJob,enabled=false,last='',lastTime=0;
+  const reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+  function note(value,failed=false){
+    if(retry)retry.hidden=!failed;
+    if(label && last!==value){label.textContent=value;last=value;}
   }
+  function release(job){
+    clearTimeout(job.timer);
+    job.controller.abort();
+    if(job.mesh){
+      group.remove(job.mesh);
+      job.mesh.geometry.dispose();
+      job.mesh.material.dispose();
+    }
+  }
+  function run(task){
+    const job={controller:new AbortController(),count:0,attempts:0};
+    async function attempt(){
+      const {signal}=job.controller;
+      if(signal.aborted)return;
+      ++job.attempts;
+      try {await task(signal,job);}
+      catch {
+        if(signal.aborted)return;
+        if(job.attempts<3)job.timer=setTimeout(attempt,300*job.attempts);
+        else job.failed=true;
+      }
+      if(!signal.aborted)invalidate();
+    }
+    attempt();
+    return job;
+  }
+  function retryFailed(){
+    if(indexJob?.failed){release(indexJob);indexJob=null;}
+    for(const [id,job] of jobs)if(job.failed){release(job);jobs.delete(id);}
+    invalidate();
+  }
+  retry?.addEventListener('click',retryFailed);
   function update(center,pc) {
-    group.visible=enabled;
-    if (!enabled) return;
-    const label=document.getElementById('gaiaCount');
-    if (!cells) {
-      if (pending) return;
-      pending=true;
-      fetch(base+'index.json',{signal:controller.signal}).then(r=>r.json()).then(index=>{
-        cells=index.cells;invalidate();
-      }).catch(()=>{if(label) label.textContent='星表读取失败';});
+    if(!enabled)return;
+    if(!cells){
+      indexJob??=run(async signal=>{
+        const index=await fetchVerified(base+'index.json',signal);
+        if(!Array.isArray(index.cells)||!index.cells.length||index.cells.some(c=>
+          !Array.isArray(c.key)||c.key.length!==3||!c.key.every(Number.isInteger)||
+          !Number.isSafeInteger(c.count)||c.count<=0||!/^([a-f0-9]{64})$/.test(c.sha256)
+        ))throw Error('索引异常');
+        if(!signal.aborted)cells=index.cells;
+      });
+      note(indexJob.failed?'星表读取失败':'读取星表 · 第 '+indexJob.attempts+' 次',!!indexJob.failed);
       return;
     }
-    local.copy(center);local.x-=SUN_X;local.divideScalar(unit);
-    const nearby=pc<=1100?cells.map(c=>[tileDistance(c.key,local),c])
-      .filter(([d])=>d<=pc*1.5).sort(([a],[b])=>a-b).slice(0,12):[];
-    const wanted=new Set(nearby.map(([,c])=>c.key.join('_')));
-    for(const [id,job] of jobs) if(!wanted.has(id)){
-      job.abort.abort();
-      if(job.mesh) drop(job.mesh);
-      jobs.delete(id);
+    local.copy(center);local.x-=SUN_X;local.divideScalar(WORLD_PER_PC);
+    const held=new Set([...jobs].filter(([,j])=>!j.leaving).map(([k])=>k));
+    const nearby=selectCells(cells,local,pc,held);
+    const wanted=new Set(nearby.map(key));
+    const now=performance.now(), step=reduced?.matches?1:Math.min(1,Math.max(0.02,(now-lastTime)/240));
+    lastTime=now;
+    for(const [id,job] of jobs){
+      job.leaving=!wanted.has(id);
+      if(job.leaving && (!job.mesh || job.fade<=step || jobs.size>16)){
+        release(job);jobs.delete(id);
+      }
     }
-    for(const [,cell] of nearby){
-      const id=cell.key.join('_');
-      if(jobs.has(id)) continue;
-      const job={abort:new AbortController(),count:0};
+    for(const cell of nearby){
+      const id=key(cell);
+      if(jobs.has(id))continue;
+      const job=run(async signal=>{
+        const buf=await fetchVerified(base+id+'.bin',signal,cell.sha256);
+        if(signal.aborted)return;
+        const tile=await pool.decode(buf,cell);
+        if(signal.aborted)return;
+        job.mesh=create(tile);
+        job.fade=0;
+        job.count=cell.count;
+        group.add(job.mesh);
+      });
       jobs.set(id,job);
-      fetch(base+id+'.bin',{signal:job.abort.signal}).then(r=>r.arrayBuffer()).then(async buf=>{
-        const hash=await crypto.subtle.digest('SHA-256',buf);
-        if(Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')!==cell.sha256) throw Error('校验失败');
-        if(jobs.get(id)!==job) return;
-        job.mesh=create(decodeTile(buf,cell));job.count=cell.count;
-        group.add(job.mesh);invalidate();
-      }).catch(()=>{if(!job.abort.signal.aborted){job.failed=true;invalidate();}});
     }
-    const list=[...jobs.values()];
-    const note=pc>1100?'放大至 1,000 pc':list.some(j=>j.failed)?'部分分区读取失败':
-      !list.length?'此区无样本':'已加载 '+list.reduce((n,j)=>n+j.count,0).toLocaleString('zh-CN')+' 条';
-    if(label && last!==note) {label.textContent=note;last=note;}
+    let total=0,ready=0,bad=0;
+    for(const job of jobs.values()){
+      if(job.mesh){
+        job.fade=Math.min(1,job.fade+(job.leaving?-step:step));
+        job.mesh.material.uniforms.tileOpacity.value=job.fade;
+        if(job.leaving || job.fade<1)invalidate();
+      }
+      if(!job.leaving){
+        total+=job.count;
+        if(job.count)ready++;
+        if(job.failed)bad++;
+      }
+    }
+    note(pc>1100?'放大至 1,000 pc':!wanted.size?'此区无样本':
+      '已加载 '+total.toLocaleString('zh-CN')+' 条 · '+ready+'/'+wanted.size+' 区'+(bad?' · '+bad+' 失败':''),!!bad);
   }
-  return {group,update,enable(value){enabled=value;group.visible=value;if(!value){
-    for(const job of jobs.values()){job.abort.abort();if(job.mesh)drop(job.mesh);}jobs.clear();last='';
-  }invalidate();},dispose(){controller.abort();for(const job of jobs.values())job.abort.abort();jobs.clear();}};
+  function enable(value){
+    enabled=group.visible=value;
+    if(!value){
+      if(indexJob)release(indexJob);
+      indexJob=null;
+      for(const job of jobs.values())release(job);
+      jobs.clear();pool.stop();note('');
+    }
+    invalidate();
+  }
+  group.visible=false;
+  return {group,update,enable,dispose(){
+    retry?.removeEventListener('click',retryFailed);
+    enable(false);
+  }};
 }

@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 
 export const STAR_COUNT = 109400;
 export const SUN_X = 4.16;
-const WORLD_PER_PC = 3.26156 / 6250;
+export const WORLD_PER_PC = 3.26156 / 6250;
 const STRIDE = 14;
 
 // J2000 equatorial to Galactic rotation. The scene's +X points away from

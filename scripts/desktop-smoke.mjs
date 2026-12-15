@@ -64,6 +64,8 @@ try {
   await page.goto(server.resolvedUrls.local[0]);
   console.log(page.url(), await page.title());
   await wait('#systemsLink:enabled');
+  assert.equal(await el('vite-error-overlay').count(),0);
+  if(process.env.UNIVERSE_SHOTS) await page.screenshot({path:process.env.UNIVERSE_SHOTS+'/start.png'});
   assert.match(await page.title(), /Universe/);
   assert.equal(await text('#sceneTitle'), '银河系');
   assert.equal(await el('vite-error-overlay').count(), 0);
@@ -97,8 +99,14 @@ try {
   await el('#otherStar').selectOption('exo:Kepler-16');
   assert.match(await text('#otherName'),/Kepler-16/);
   await click('#vantageClose');
+  let indexRequests=0;
+  await page.route('**/catalog/gaia/index.json',r=>++indexRequests===1?r.fulfill({status:503}):r.continue());
   await click('#gaiaToggle');
   await page.waitForFunction(()=>/已加载 [1-9]/.test(document.getElementById('gaiaCount').textContent));
+  assert.equal(indexRequests,2);
+  await page.waitForFunction(()=>document.getElementById('gaiaCount').textContent.includes('12/12'));
+  if(process.env.UNIVERSE_SHOTS)await page.screenshot({path:process.env.UNIVERSE_SHOTS+'/gaia.png'});
+  await page.unroute('**/catalog/gaia/index.json');
   await click('#gaiaToggle');
   await click('#overview');
   await wait('#scene[data-view=overview]');
@@ -399,7 +407,7 @@ try {
     await click('#openCatalogUpdate');
   };
   await openUpdate();
-  await page.route('https://api.github.com/repos/zhanghao95hc/Universe/releases/latest',r=>r.fulfill({json:{tag_name:'v3.1.0'},headers:{'access-control-allow-origin':'*'}}));
+  await page.route('https://api.github.com/repos/zhanghao95hc/Universe/releases/latest',r=>r.fulfill({json:{tag_name:'v99.0.0'},headers:{'access-control-allow-origin':'*'}}));
   await click('#checkProgram');
   await page.waitForFunction(()=>document.querySelector('#programReport').textContent.includes('可下载新版本'));
   const archive = readFileSync(new URL('../public/catalog/exoplanets.json.gz', import.meta.url));

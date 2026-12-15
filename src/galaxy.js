@@ -121,6 +121,7 @@ const vertexShader = `
 const fragmentShader = `
   varying vec4 radiance;
   varying float sparkle;
+  uniform float tileOpacity;
   uniform float galaxyOpacity;
   void main() {
     vec2 p = abs(gl_PointCoord * 2.0 - 1.0);
@@ -136,7 +137,7 @@ const fragmentShader = `
       }
     #endif
     // Fade after clamping so the bright solar core dims with the other layers.
-    gl_FragColor = vec4(radiance.rgb, galaxyOpacity * min(1.0, radiance.a * falloff));
+    gl_FragColor = vec4(radiance.rgb, tileOpacity * galaxyOpacity * min(1.0, radiance.a * falloff));
   }`;
 
 function layer(name, data, uniforms, order, mode, blend = AdditiveBlending) {
@@ -301,6 +302,7 @@ export function createGalaxy({ onCatalog = () => {}, onStars, invalidate=()=>{} 
     pixelRatio: { value: 1 },
     localView: { value: 0 },
     focusDistance: { value: 27 },
+    tileOpacity: { value: 1 },
     galaxyOpacity: { value: 1 },
     discOpacity: { value: 1 },
     cutoff: { value: OVERVIEW_CUTOFF },
@@ -326,7 +328,7 @@ export function createGalaxy({ onCatalog = () => {}, onStars, invalidate=()=>{} 
   beacon.onBeforeRender = beforeDraw;
   group.add(disc, details.group, beacon);
   const gaia=gaiaLayer(data=>{
-    const mesh=layer('Gaia DR3',data,uniforms,4,'CATALOG',NormalBlending);
+    const mesh=layer('Gaia DR3',data,{...uniforms,tileOpacity:{value:0}},4,'CATALOG',NormalBlending);
     mesh.onBeforeRender=beforeDraw;
     return mesh;
   },invalidate);

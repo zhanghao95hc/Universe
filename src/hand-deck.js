@@ -70,6 +70,7 @@ export function createDeck(host, activate) {
     },
     point(dialog,event) {
       if(active!==dialog){ reset(); active=dialog; }
+      if (dialog && (!event || event.type==='unknown') && dwell.pause(event?.now ?? performance.now())) return;
       if (!dialog || event?.type!=='point') {reset(); return;}
       const rect=dialog.getBoundingClientRect();
       const x=rect.left+event.x*rect.width,y=rect.top+event.y*rect.height;
