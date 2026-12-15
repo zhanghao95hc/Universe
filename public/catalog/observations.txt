@@ -19,7 +19,15 @@ ICRS J2016, inverse parallax distances without zero point correction, Galactic
 XYZ relative to the Sun. 250 pc sectors, 16-bit unsigned offsets per axis,
 8-bit colour proxy BP-RP and 8-bit G magnitude. Colour and brightness stylized.
 No crossmatch against HYG or exoplanet hosts. Do not add their counts.
-Visible sector budget is 12. No source identifiers stored in the display tiles.
+The overview targets 12 sectors. The optional flight mode reads all sectors.
+The flight sidecar retains Gaia DR3 source_id as unsigned 64-bit values.
+For flight only, match unambiguous host names by DR3 identifier in the
+NASA Exoplanet Archive (retrieved 2026-12-16), never by proximity.
+SELECT DISTINCT hostname,gaia_dr3_id FROM pscomppars WHERE gaia_dr3_id IS NOT NULL
+172 sources in the current subset have a unique archive association.
+python scripts/pack-flight.py nasa-dr3.csv part1.csv part2.csv
+The two Gaia CSVs must match the original row order. Optional catalog updates
+may remove hosts. No matching host does not imply the absence of planets.
 
 2. NASA Exoplanet Archive https://doi.org/10.26133/NEA13
 https://exoplanetarchive.ipac.caltech.edu/docs/API_PS_columns.html

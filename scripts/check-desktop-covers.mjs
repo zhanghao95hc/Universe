@@ -64,6 +64,9 @@ try {
   await page.locator('#gaiaToggle').click();
   await page.waitForFunction(()=>/已加载 [1-9]/.test(document.getElementById('gaiaCount').textContent));
   await page.locator('#gaiaToggle').click();
+  await page.locator('#launchFlight').click();
+  await page.locator('#flSample:enabled').waitFor();
+  await page.locator('#flightClose').click();
   if(await page.locator('#scienceModels').isHidden()){
     await page.locator('main .mobile-tabs button[data-pane=models]').click();
   }

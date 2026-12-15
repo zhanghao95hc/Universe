@@ -1,0 +1,40 @@
+#launchFlight,.fl-actions button,#flight button {
+  min-height:34px;padding:0 13px;color:#d2f5ff;background:#071928de;border:1px solid #285267;
+  font-size:13px;border-radius:5px;white-space:nowrap
+}
+#launchFlight{display:flex;align-items:center;gap:5px;color:#6cfaff;border-color:#168fa8}
+#launchFlight svg{width:16px;height:16px}
+#flight {width:100vw;max-width:none;height:100dvh;max-height:none;margin:0;overflow:hidden;
+  border:0;border-radius:0;background:#010610;color:#e6f9ff;user-select:none}
+#flight canvas{display:block;position:absolute;inset:0;width:100%;height:100%;cursor:crosshair;touch-action:none}
+#flight button:hover,#launchFlight:hover{border-color:#4ef4ff;background:#11364a}
+#flight button:disabled{opacity:.5}
+#flight small{display:block;font:12px var(--mono);letter-spacing:.19em;color:#52eff9}
+.fl-top,.fl-bottom,#flight aside,#flightReadout {
+  position:absolute;z-index:2;inset-inline:0;padding:clamp(18px,2.3vw,40px);
+}
+.fl-top{top:0;display:flex;align-items:center;justify-content:space-between;gap:15px;
+  background:linear-gradient(#010813f5,transparent)}
+.fl-top strong{display:block;font-size:25px;letter-spacing:.12em;margin-top:4px}
+#flight form,.fl-actions{display:flex;gap:8px}
+#flight form{margin-left:auto}
+#flight form input{width:310px;max-width:29vw;border:1px solid #215071;background:#07131fed;
+  color:white;border-radius:5px;font:14px var(--mono);padding:10px}
+#flight aside{inset-inline:auto 2.3vw;top:50%;transform:translateY(-50%);width:278px;
+  padding:21px 20px;border:1px solid #2e687b;border-top:2px solid #54fffb;background:#02111ceb;
+  clip-path:polygon(0 0,100% 0,100% 94%,93% 100%,0 100%)}
+#flName{font:600 21px var(--display);letter-spacing:.04em;overflow-wrap:anywhere;margin:14px 0}
+#flStats,#flightReadout{font:13px/2 var(--mono);white-space:pre-line;color:#bedcef}
+#flightReadout{left:0;top:104px;right:auto;padding-top:6px;pointer-events:none;text-shadow:0 1px 6px black}
+#flStats{border-left:2px solid #2a7180;padding-left:12px}
+.fl-actions{margin-top:18px}
+#flight #flGo,#flight #flSample{color:#83f6ff;border-color:#298ea8}
+#flight #flEnter{color:#ffda91;border-color:#986633}
+.fl-bottom{bottom:0;pointer-events:none;background:linear-gradient(transparent,#010913f5)}
+.fl-bottom .fl-actions{margin:11px 0;pointer-events:auto;width:max-content}
+.fl-bottom span{font-size:13px;color:#98bcd1;letter-spacing:.035em}
+#flightLoad{font:13px var(--mono);color:#85faff;text-shadow:0 1px 4px black}
+#flightMark,#flPointer{position:absolute;pointer-events:none;transform:translate(-50%,-50%);border-radius:50%}
+#flightMark{width:42px;height:42px;border:1px solid #ffe59c;box-shadow:0 0 0 5px #fac37224,0 0 26px #ed964155}
+#flightMark:after{content:'';position:absolute;inset:-12px;border:2px dashed #f4bc6788;border-radius:50%}
+#flPointer{z-index:9;width:36px;height:36px;background:conic-gradient(#ffce6e var(--part),#3fe5f8aa 0);mask:radial-gradient(transparent 54%,black 55%)}

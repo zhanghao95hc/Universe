@@ -35,6 +35,7 @@ import { createPoster } from './poster.js';
 import { createLab } from './lab.js';
 import { createCatalogDialog } from './catalog-dialog.js';
 import { createDeck } from './hand-deck.js';
+import {mountFlight} from './flight.js';
 import { makeJourney, readDisplay, restoreDisplay, cluster } from './journey.js';
 import { createTours } from './tours.js';
 import { createTimeline } from './timeline.js';
@@ -185,6 +186,12 @@ export function createStudio({ onView, report, notify, cancelAim }) {
   const coverage = coverageLayer(invalidate);
   const deep = createDeepLayer(activate, invalidate);
   const deck = createDeck(host,activate);
+  const free=mountFlight($('viewport'),{
+    catalog:()=>atlas, current:()=>system,
+    onStart(){ tours.pause(); cancelAim(); },
+    enter(id){navigate({mode:'solar',system:id==='solar'?null:id});},
+    close:resetTiming,
+  });
   let neighbors=[];
   const visits = makeJourney();
   function syncVisits() {
@@ -1523,7 +1530,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     invalidate();
   }
   function render(now) {
-    if (halted || document.hidden) return;
+    if (halted || document.hidden || free.active()) return;
     const before = !!flight;
     const aiming =
       locked || targets.hovered() || explorer.isOpen() || !!document.querySelector('dialog[open]');
@@ -1754,6 +1761,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     if(!halted && !document.hidden && lastDraw===now)recording.frame(now);
   });
   return {
+    flightInput:free.hand,
     dialogPoint:deck.point,
     setView(...args) {
       remember();
@@ -1795,7 +1803,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     dispose() {
       destroyed = true;
       document.removeEventListener('visibilitychange', resetTiming);
-      deck.dispose();
+      free.dispose();deck.dispose();
       quality.dispose();
       logbook.dispose();
       timeline.dispose();

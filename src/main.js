@@ -206,6 +206,11 @@ function handEvent(event) {
   }
   if (type !== 'reset') resetHold.clear();
   const modal = document.querySelector('dialog[open]');
+  if(studio.flightInput(modal,event)) {
+    if(!pointer.hidden)cancelAim();
+    dwell.clear();
+    return;
+  }
   studio.dialogPoint(modal,event);
   if(modal?.id==='lab' && type==='open') modal.dispatchEvent(new CustomEvent('spin',{detail:event}));
   if (modal) studio.clearRegion();
@@ -507,6 +512,7 @@ if (studio) {
     if (arrows[k]) studio.transform('open', ...arrows[k]);
     else if (k === '+' || k === '=') studio.zoom(0.85);
     else if (k === '-') studio.zoom(1 / 0.85);
+    else if (k === 'g' && !e.repeat) $('launchFlight').click();
     else if (k === 'r') reset();
     else if (k === 'f') fullscreen();
     else if (k === 'i' && !e.repeat) $('immersive').click();

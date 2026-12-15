@@ -37,6 +37,8 @@ for (const needed of [
   'assets/telescope.webp',
   'catalog/errors.json.gz',
   'catalog/gaia/index.json',
+  'catalog/gaia-sources.bin',
+  'catalog/gaia-sources.json',
   'assets/earth-core.svg',
   'assets/sun-core.svg',
   'assets/rover.svg',

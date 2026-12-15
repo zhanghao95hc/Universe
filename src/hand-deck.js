@@ -47,7 +47,7 @@ export function createDeck(host, activate) {
     }
   }
   toggle.onclick=()=>{
-    const items=[['goPrev','上一位置'],['goNext','下一位置'],['openLogbook','搜索与收藏'],
+    const items=[['launchFlight','自由飞行'],['goPrev','上一位置'],['goNext','下一位置'],['openLogbook','搜索与收藏'],
       ['openLab','行星对比'],['openTour','科普导览'],['screenshot','海报预览'],
       ['overview','银河系'],['constellations','星座'],['solarLink','太阳系'],['timePause',get('timePause').textContent+'公转'],
       ['facts','天体数据'],['reset','视角复位']].map(([id,title])=>[title,()=>get(id).click(),
