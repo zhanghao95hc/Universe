@@ -1,9 +1,8 @@
-#launchTheater,#theater button{
+#theater button{
   color:#e3f6ff;background:#091627c9;border:1px solid #324967;
   padding:0 15px;min-height:36px;border-radius:5px;white-space:nowrap;font:500 13px var(--sans,sans-serif)
 }
-#launchTheater{min-height:34px;color:#d6c9ff;border-color:#7b66ad;background:#221940bf;padding:0 10px}
-#theater button[aria-pressed=true],#theater button:hover,#launchTheater:hover{
+#theater button[aria-pressed=true],#theater button:hover{
   background:#123e53;color:#80fdff;border-color:#4ae1f9
 }
 #theater{width:100vw;max-width:none;height:100dvh;max-height:none;margin:0;padding:0;
@@ -28,39 +27,260 @@
 #lgLabels{position:absolute;inset:0;pointer-events:none}
 #lgLabels button{position:absolute;left:0;top:0;translate:-9px -50%;pointer-events:auto;border-color:transparent;
   display:flex;align-items:center;gap:7px;color:#b8efff;background:transparent;font:13px var(--mono);text-shadow:0 1px 5px #000;padding:0 4px}
-#lgLabels button:before{content:"";width:8px;height:8px;border-radius:50%;background:#ccfaff;
-  box-shadow:0 0 3px 1px #4cdcff,0 0 13px 4px #658dff}
+#lgLabels button:before{content:"";width:8px;height:8px;border-radius:50%;box-sizing:border-box}
+#lgLabels button.west { flex-direction:row-reverse; translate:calc(-100% + 9px) -50%; }
+#lgLabels button.shifted:before { border:1px solid #92dfff; background:#072039; }
+#lgLabels button:not(.shifted):hover:before { background:#ccfaff; }
 #lgLabels button:hover{background:#09243b}
-#lgPanel,#bench section{position:absolute;right:var(--edge);top:50%;translate:0 -50%;width:270px;
-  padding:18px;background:linear-gradient(120deg,#0e253ac4,#071220db);border:1px solid #2a526c;
-  border-top-color:#40c8ef;border-radius:6px}
-#lgPanel output,#benchValues{display:block;font:14px/1.75 var(--mono);color:#f4ce8f;white-space:pre-line;margin:14px 0}
-#lgPanel div{display:grid;grid-template-columns:repeat(2,1fr);gap:5px;margin-top:14px;min-height:159px}
-#lgPanel button{padding:0 9px}
-#lgPanel nav{justify-content:space-between;align-items:center;margin-top:12px}
-#lgLabels i{position:absolute;border-left:1px solid #9ad8ff87}
-#lgPanel nav button:disabled{opacity:.38}
-#lgPanel output{min-height:74px}
-#lgPanel div{align-content:start}
-@media(max-height:760px){
-  #lgPanel{padding:11px}
-  #lgPanel output{margin:6px 0}
-  #theater #lgPanel button{min-height:31px}
-  #lgPanel div{min-height:139px}
+
+#theater {
+  --head: clamp(78px, 7.5vw, 120px);
+  --foot: var(--head);
+  --lab-width: clamp(330px, 26vw, 420px);
+  --panel-width: 284px;
+  --description: 136px;
 }
-#lgPanel #lgHome{color:#ffe5a0}
-#theater[data-drawn="3"] #thDesc{pointer-events:none;background:linear-gradient(90deg,#030914ef,transparent)}
-#bench{position:absolute;inset:12% 0;background:radial-gradient(ellipse at 43% 50%,#112646,transparent 62%)}
-#bench section{width:330px;max-height:100%;overflow:auto}
-#bench h2{margin:16px 0 10px;color:white}
-#bench .bench-row{display:grid;grid-template-columns:auto 34px 34px;gap:5px;align-items:center;font-size:14px;margin-top:10px}
-#bench .bench-row output{grid-column:2/4;justify-self:end;font:13px var(--mono);color:#94e3ff;white-space:nowrap}
-#bench input{width:100%;accent-color:#52edfa}
-#bench .bench-row button{width:34px;padding:0}
-#benchSky{position:absolute;left:43%;top:50%;width:min(50vw,74vh);aspect-ratio:1;transform:translate(-50%,-50%)}
-#benchOrbit,#benchSky>i{position:absolute;left:50%;top:50%;translate:-50% -50%;border-radius:50%;aspect-ratio:1}
-#benchSky>i{width:8%;background:radial-gradient(circle at 40% 45%,white,#ffd072 55%,#ff6826);
-  box-shadow:0 0 27px #ff951e,0 0 86px #ff9526;filter:brightness(var(--brightness))}
-#benchOrbit{border:1px solid #739dc5a1}
-#benchOrbit i{position:absolute;top:50%;left:100%;width:23px;height:23px;translate:-50% -50%;border-radius:50%;
-  background:radial-gradient(circle at 16% 50%,#befff9,#209fff 31%,#00132b 65%);box-shadow:0 0 13px #28cfff88;filter:brightness(var(--sunlight))}
+#theater:has(#thDesc[hidden]) { --description: 0px; }
+/* This dialog's measured content rectangles are also its camera viewport. */
+#theater[open][data-mode] { animation: none; }
+#theater .th-head, #theater .th-foot { z-index: 4; }
+#theater button:disabled { opacity: .38; cursor: default; }
+#theater button:focus-visible { outline-offset: 2px; }
+#theater nav button[aria-pressed=true] { box-shadow: inset 0 -2px #58e5ff; }
+#lgWindow { position: absolute; pointer-events: none; inset: var(--head) calc(var(--panel-width) + var(--edge)*2) var(--foot) var(--edge); }
+#lgLabels i { position:absolute; inset:0 auto auto 0; transform-origin:left center; height:1px; background:#9ad8ff80; }
+#lgLabels i:before {
+  content:""; position:absolute; top:-3.5px; left:-4px; width:8px; height:8px;
+  pointer-events:auto; cursor:pointer; border-radius:50%; background:#ccfaff;
+  box-shadow:0 0 3px 1px #4cdcff,0 0 13px 4px #658dff;
+}
+#lgLabels button { z-index:1; }
+#lgPanel, #bench section {
+  padding: clamp(14px, 1.5vw, 28px);
+  background: linear-gradient(130deg,#0d243af2,#071321db);
+  border: 1px solid #2a526c;
+  border-top-color: #40c8ef;
+  border-radius: 7px;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #28607a #041221;
+  overscroll-behavior: contain;
+}
+#lgPanel {
+  position: absolute;
+  right: var(--edge);
+  top: 50%;
+  translate: 0 -50%;
+  width: var(--panel-width);
+  max-height: calc(100% - var(--head) - var(--foot));
+}
+#lgPanel output {
+  display: block; min-height: 76px; margin: 12px 0;
+  font: 14px/1.75 var(--mono); color: #f4ce8f; white-space: pre-line;
+}
+#lgPanel div { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px; margin-top: 14px; min-height: 159px; align-content: start; }
+#theater #lgPanel button { padding-inline: 7px; }
+#lgPanel nav { justify-content: space-between; align-items: center; margin-top: 12px; }
+#lgPanel #lgHome { color: #ffe5a0; border-color: #997336; }
+#theater[data-mode="3"] #thDesc { background: linear-gradient(90deg,#030914ef,transparent); }
+
+#bench { position: absolute; inset: var(--head) var(--edge) var(--foot); pointer-events: none; }
+#benchSky { position: absolute; inset: var(--description) calc(var(--lab-width) + var(--edge)) 48px 0; }
+#bench section {
+  position: absolute;
+  width: var(--lab-width);
+  right: 0;
+  top: 50%;
+  translate: 0 -50%;
+  max-height: 100%;
+  pointer-events: auto;
+}
+#bench h2 { margin: 10px 0 20px; font-size: 21px; }
+#benchInputs { display: grid; gap: 16px; }
+#bench .bench-row {
+  display: grid; grid-template-columns: minmax(0,1fr) 35px 35px; gap: 5px;
+  align-items: center; font-size: 14px; color: #c9dfee;
+}
+#bench .bench-row output { grid-column: 2/4; justify-self: end; font: 14px var(--mono); color: #89faff; white-space: nowrap; }
+#bench input { width: 100%; min-width: 0; margin: 0; accent-color: #52edfa; cursor: pointer; height: 30px; }
+#bench .bench-row button { padding: 0; font-size: 17px; min-height: 32px; }
+#bench .bench-presets { display: flex; gap: 5px; margin: 18px 0; }
+#bench .bench-presets button { flex: 1; padding-inline: 5px; font-size: 13px; color: #9af6ff; border-color: #2e667e; }
+#bench .bench-presets #benchStep { color: #ffe7ac; border-color: #997336; }
+#benchValues { display: grid; grid-template-columns: 1fr 1fr; border-block: 1px solid #285369; padding-block: 15px; }
+#benchValues > div { display: grid; gap: 5px; }
+#benchValues > div + div { padding-left: 14px; border-left: 1px solid #285369; }
+#benchValues span { font-size: 13px; color: #c9dfee; }
+#benchValues output { color: #ffd597; font: 500 clamp(17px,1.4vw,25px) var(--mono); }
+#benchValues small { color: #98bbcd; letter-spacing: .04em; }
+#bench #benchInsight { margin: 14px 0 0; color: #bcd3e6; line-height: 1.7; font-size: 13px; }
+#benchLegend {
+  position: absolute; bottom: 0; left: 0; right: calc(var(--lab-width) + var(--edge));
+  display: flex; align-items: center; gap: 22px; color: #b4cde4; font: 13px var(--mono);
+}
+#benchTrack, #benchGuide { display: flex; align-items: center; gap: 7px; }
+#benchTrack:before, #benchGuide:before { content: ''; width: 23px; border-top: 1px solid #46e8ff; }
+#benchTrack { color: #7df6ff; }
+#benchGuide:before { border-top: 1px dashed #aec7e5; }
+.bench-clock { margin-left: auto; display: flex; align-items: baseline; gap: 18px; white-space: nowrap; }
+#benchTime { color: #ffd188; }
+#theater[data-mode="4"] #thDesc {
+  top: var(--head); bottom: auto; width: min(540px,calc(100% - var(--lab-width) - 3*var(--edge)));
+}
+#theater[data-mode="4"] #thDesc h2 { margin: 8px 0 4px; }
+@media(max-height:800px), (max-width:1050px) {
+  #theater { --edge: 20px; --head: 74px; --description: 112px; }
+  #bench section, #lgPanel { padding: 14px; }
+  #benchInputs { gap: 8px; }
+  #bench h2 { margin: 7px 0 11px; font-size: 17px; }
+  #bench .bench-presets, #lgPanel output { margin: 10px 0; }
+  #benchValues { padding-block: 9px; }
+  #bench #benchInsight { margin-top: 9px; }
+  #theater #thDesc h2 { font-size: 24px; }
+  #theater #thDesc p { font-size: 13px; line-height: 1.65; }
+  #benchLegend { font-size: 12px; gap: 12px; }
+  #lgPanel output { min-height: 63px; line-height: 1.55; }
+}
+@media(max-width:920px) {
+  #theater .th-head strong small { display: none; }
+  #theater .th-head nav { gap: 5px; }
+  #theater .th-head nav button { padding-inline: 10px; }
+  #theater { --lab-width: 300px; --panel-width: 255px; }
+  #theater .th-foot span { font-size: 12px; }
+  #benchLegend { font-size: 11px; gap: 9px; }
+  #benchTrack:before, #benchGuide:before { width: 14px; }
+  .bench-clock { display: grid; gap: 3px; text-align: right; }
+  #thDesc { width: 30vw; }
+}
+@media(max-height:640px) {
+  #theater { --edge: 12px; --head: 56px; --description: 74px; }
+  #theater #thDesc small, #bench section>small, #lgPanel>small { display:none; }
+  #theater #thDesc h2 { margin: 0 0 4px; font-size: 19px; }
+  #theater #thDesc p { font-size: 12px; line-height: 1.45; }
+  #bench h2 { margin: 0 0 8px; }
+  #theater #lgPanel button { min-height: 30px; }
+  #lgPanel div { min-height: 135px; margin-top: 8px; }
+  #lgPanel output { margin-top: 0; font-size: 13px; }
+}
+@media(max-width:740px) and (min-height:521px) {
+  #theater {
+    --edge: 12px;
+    --head: 98px;
+    --foot: 58px;
+    --description: 86px;
+    --dock: clamp(298px, 39dvh, 340px);
+    --list: clamp(214px, 34dvh, 272px);
+  }
+  #theater .th-head { display: grid; grid-template-columns: 1fr auto; gap: 7px; }
+  #theater .th-head strong { font-size: 16px; }
+  #theater .th-head nav { position: static; grid-area: 2/1/3/3; transform: none; }
+  #theater .th-head nav button { padding: 0 4px; font-size: 12px; flex: 1 0 auto; }
+  #theater .th-foot { justify-content: center; }
+  #theater .th-foot span { display: none; }
+  #theater .th-foot button { min-width: 76px; }
+  #theater #thDesc { width: auto; right: var(--edge); bottom: var(--foot); }
+  #theater #thDesc h2 { margin: 4px 0; font-size: 20px; }
+  #theater #thDesc p { font-size: 12px; line-height: 1.55; }
+  #theater:is([data-mode="3"],[data-mode="4"]) #thDesc { top: var(--head); bottom: auto; width: auto; }
+  #theater:is([data-mode="3"],[data-mode="4"]) #thDesc small { display: none; }
+  #lgWindow { inset: calc(var(--head) + var(--description)) var(--edge) calc(var(--foot) + var(--list)) var(--edge); }
+  #theater #lgLabels button { font-size: 11px; }
+  #lgPanel {
+    left: var(--edge); right: var(--edge); width: auto; top: auto; bottom: var(--foot);
+    translate: none; max-height: var(--list); padding: 10px;
+  }
+  #lgPanel > small, #bench section > small, #bench section > h2 { display: none; }
+  #lgPanel output { min-height: 36px; font-size: 12px; line-height: 1.5; margin: 0 0 5px; }
+  #lgPanel div { grid-template-columns: repeat(4,minmax(0,1fr)); min-height: 73px; margin-top: 7px; }
+  #theater #lgPanel button { font-size: clamp(10px,3vw,12px); padding-inline: 2px; min-height: 33px; }
+  #theater #lgPanel :is(#lgHome,#lgAll,nav button) { padding-inline: 12px; }
+  #lgPanel nav { margin-top: 6px; }
+  #benchSky { inset: var(--description) 0 calc(var(--dock) + 43px); }
+  #benchLegend { bottom: calc(var(--dock) + 8px); right: 0; gap: 7px; }
+  #bench section { top: auto; bottom: 0; translate: none; width: 100%; max-height: var(--dock); padding: 10px; }
+  #benchInputs { gap: 5px; }
+  #bench .bench-row {
+    grid-template-columns: 54px minmax(0,1fr) 55px 32px 32px; gap: 4px; font-size: 12px;
+  }
+  #bench .bench-row output { grid-column: 3; grid-row: 1; font-size: 12px; }
+  #bench .bench-presets { margin: 8px 0; }
+  #bench .bench-presets button { font-size: 12px; }
+  #benchValues { padding-block: 7px; }
+  #benchValues > div { gap: 1px; }
+  #bench #benchInsight { font-size: 12px; line-height: 1.45; margin-top: 7px; }
+}
+@media(max-height:520px), (max-width:740px) and (max-height:680px) {
+  #theater { --description: 61px; }
+  #theater #thDesc h2 { font-size: 16px; margin: 0; }
+  #theater #thDesc p { font-size: 11px; line-height: 1.35; }
+  #theater #lgPanel button { min-height: 28px; }
+  #lgPanel div { min-height: 61px; }
+  #benchLegend { font-size: 10px; }
+  #benchValues small { display: none; }
+  #bench section { display: flex; flex-direction: column; }
+  #benchValues { order: -1; border-top: 0; padding-top: 0; margin-bottom: 8px; }
+}
+@media(max-width:740px) and (min-height:521px) and (max-height:680px) {
+  #theater { --dock: max(244px, 39dvh); }
+  #bench section { padding-block: 8px; }
+  #benchInputs { gap: 4px; }
+  #bench .bench-row button { min-height: 30px; }
+  #bench .bench-presets { margin: 6px 0 0; }
+  #bench .bench-presets button { min-height: 32px; }
+  #benchValues { padding-bottom: 4px; margin-bottom: 5px; }
+  #bench #benchInsight { margin-top: 5px; line-height: 1.4; }
+}
+@media(max-width:740px) and (min-height:521px) and (max-height:610px) {
+  #theater[data-mode="4"] { --description: 35px; }
+  #theater[data-mode="4"] #thDesc h2 { display: none; }
+}
+@media(max-height:520px) {
+  #theater .th-head strong, #theater .th-foot span { display: none; }
+  #theater .th-head nav { transform: none; position: static; gap: 4px; }
+  #theater .th-head nav button, #theater #thExit { font-size: 12px; padding-inline: 7px; }
+  #theater .th-foot { justify-content: end; }
+  #theater .th-foot button { min-height: 32px; }
+  #theater { --lab-width: min(42vw, 300px); --panel-width: min(40vw,250px); }
+  #benchGuide, #bench section>h2 { display: none; }
+  #bench .bench-presets button { font-size: 11px; padding-inline: 3px; }
+  #benchSky { bottom: 32px; }
+  #lgPanel div { min-height: 127px; }
+  #theater #lgPanel button { white-space: normal; font-size: 12px; }
+  #theater #thDesc { width: 40vw; }
+  #theater { --foot: 49px; }
+  #theater .th-foot div { gap: 5px; }
+  #theater .th-foot button { font-size: 12px; padding-inline: 10px; }
+  #theater[data-mode="3"] #thDesc { bottom: 12px; width: min(53vw, 400px); }
+  #theater[data-mode="3"] #lgWindow { bottom: max(15px, var(--description)); }
+  #theater #lgPanel { padding: 8px; }
+  #theater #lgPanel output { min-height: 0; font-size: 12px; margin-bottom: 6px; }
+  #lgPanel div { gap: 3px; min-height: 121px; margin-top: 6px; }
+  #lgPanel nav { margin-top: 6px; }
+  #bench section { padding: 8px; }
+  #benchInputs { gap: 3px; }
+  #bench .bench-row {
+    grid-template-columns: 48px minmax(0,1fr) 49px 27px 27px; gap: 3px; font-size: 11px;
+  }
+  #bench .bench-row output { grid-column: 3; grid-row: 1; font-size: 11px; }
+  #bench .bench-row button { min-height: 28px; }
+  #benchValues { padding-bottom: 6px; margin-bottom: 5px; }
+  #benchValues > div { gap: 2px; }
+  #benchValues span { font-size: 11px; }
+  #benchValues output { font-size: 14px; }
+  #bench .bench-presets { margin: 6px 0 0; gap: 3px; }
+  #bench .bench-presets button { min-height: 28px; }
+  #bench #benchInsight { font-size: 11px; margin-top: 5px; line-height: 1.5; }
+}
+@media(max-height:370px) {
+  #theater { --head: 49px; --foot: 44px; }
+  #theater #lgPanel { padding: 6px; }
+  #lgPanel div { grid-template-columns: repeat(3,minmax(0,1fr)); min-height: 90px; margin-top: 4px; }
+  #lgPanel nav { margin-top: 4px; }
+  #theater #lgPanel button { padding-inline: 2px; font-size: 11px; }
+  #theater #lgPanel :is(#lgHome,#lgAll,nav button) { padding-inline: 8px; }
+  #lgPanel output { line-height: 1.3; margin-bottom: 4px; }
+  #bench input { height: 28px; }
+  #benchValues { padding-bottom: 4px; margin-bottom: 4px; }
+  #benchValues > div { gap: 1px; }
+  #bench #benchInsight { line-height: 1.4; }
+}

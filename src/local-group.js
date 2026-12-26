@@ -1,70 +1,48 @@
 import * as T from 'three';
-import {groupMembers,toGroup} from './neighbors.js';
+import {groupMembers} from './neighbors.js';
+import {makeCloud} from './group-cloud.js';
 
-// All point clouds are generated in local units. Their centers alone come
-// from the catalogue. Scale point sprites with apparent size, not distance.
-function makeCloud(item,index){
-  const spiral=item.kind==='spiral', cloud=item.kind==='cloud';
-  const n=spiral?45000:cloud?8500:4700;
-  const vertices=new Float32Array(n*3),colors=new Float32Array(n*3);
-  let state=75+index*187;
-  const rnd=()=>((state=Math.imul(1664525,state)+1013904223>>>0)/4294967296);
-  const rand=()=>rnd()+rnd()+rnd()-1.5;
-  const arms=index===0?4:index===1?2:3;
-  const shade=new T.Color();
-  for(let i=0;i<n;i++){
-    const bulge=spiral&&i<n*.19;
-    const r=Math.pow(rnd(),bulge?2:.82)*(bulge ? .34 : 1);
-    const a=(i%arms)*2*Math.PI/arms+Math.log(.21+r)*4.46+rand()*(i%4 ? .52 : 1.86);
-    let x,y,z;
-    if(spiral&&!bulge){
-      x=r*Math.cos(a);z=r*Math.sin(a);y=rand()*(.073-.04*r)+.019*z*z;
-    }else{
-      x=r*rand();y=r*rand()*(cloud ? .48 : .62);z=r*rand()*(spiral ? 1 : .78);
-      if(cloud){x+=.22*Math.sin(z*8+index);y+=.13*Math.cos(x*12+index);}
+// Try both sides before lengthening the connector. Only the text can move,
+// never the marker at the projected catalog position.
+const offsets=[
+  [0,0],[23,0],[0,-42],[0,42],[36,-42],[36,42],[54,0],[0,-84],[0,84],
+  [56,-84],[56,84],[82,-42],[82,42],[100,0],[100,-84],[100,84],
+];
+function placeLabel(pick,width,bounds,description,placed,anchors){
+  const {caption,leader,x,y}=pick;
+  const size=29+width;
+  leader.hidden=false;
+  const origin='translate('+x+'px,'+y+'px)';
+  leader.style.transform=origin;
+  leader.style.width='0px';
+  for(const [dx,dy] of offsets){
+    for(const side of [1,-1]){
+      const px=x+side*dx,py=y+dy;
+      const left=side>0?px-9:px+9-size,right=left+size;
+      if(left<bounds.left||right>bounds.right||py<bounds.top+18||py>bounds.bottom-18||
+        description&&left<description.right+8&&py>description.top-20&&py<description.bottom+20||
+        placed.some(b=>left<b.right+7&&right>b.left-7&&Math.abs(py-b.y)<40)||
+        anchors.some(a=>a.visible&&a!==pick&&Math.abs(py-a.y)<16&&a.x>left-4&&a.x<right+4))continue;
+      placed.push({left,right,y:py});
+      caption.hidden=false;
+      caption.classList.toggle('west',side<0);
+      caption.classList.toggle('shifted',!!(dx||dy));
+      caption.style.transform='translate('+px+'px,'+py+'px)';
+      if(dx||dy){
+        leader.style.width=Math.hypot(dx,dy)+'px';
+        leader.style.transform=origin+' rotate('+Math.atan2(dy,side*dx)+'rad)';
+      }
+      return;
     }
-    vertices.set([x,y,z],i*3);
-    const hot=rnd();
-    shade.set(bulge||(!cloud&&!spiral)||r<.18?0xffce90:
-      hot<.15?0xff6396:hot<.35?0xefe5ff:hot<.7?0x61a4ff:0x9973ff);
-    shade.multiplyScalar(.35+hot*.50);
-    colors.set(shade.toArray(),i*3);
   }
-  const geometry=new T.BufferGeometry();
-  geometry.setAttribute('position',new T.BufferAttribute(vertices,3));
-  geometry.setAttribute('color',new T.BufferAttribute(colors,3));
-  const material=new T.ShaderMaterial({
-    vertexColors:true,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-    uniforms:{span:{value:1}},
-    vertexShader:`
-      uniform float span;
-      varying vec3 tint;
-      void main(){
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
-        float f=fract(sin(dot(position,vec3(73.,195.,19.)))*1191.);
-        gl_PointSize=clamp(span*(.012+.048*pow(f,10.)),1.6,42.);
-        tint=color*(.18+.82*f)*smoothstep(.01,.75,span*.04);
-      }`,
-    fragmentShader:`
-      varying vec3 tint;
-      void main(){
-        float r=length(gl_PointCoord-.5)*2.;
-        float halo=exp(-5.*r*r)+1.4*exp(-35.*r*r);
-        gl_FragColor=vec4(tint,halo*.49);
-      }`,
-  });
-  const mesh=new T.Points(geometry,material);
-  mesh.scale.setScalar(item.radius);
-  mesh.rotation.set(index===1?-.09:.21+index*.17,index*.37,index===1 ? .42 : -.23);
-  mesh.position.fromArray(toGroup(item));
-  return mesh;
 }
 
 export function makeLocal(root,reduce,invalidate,enter,resetZoom){
   const panel=root.querySelector('#lgPanel'),labels=root.querySelector('#lgLabels');
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(47,1,.01,10000);
   scene.background=new T.Color(0x020713);
-  const center=new T.Vector3(15,-180,165),focus=center.clone();
+  // Balance the northern Leo A and southern WLM at the initial camera angle.
+  const center=new T.Vector3(15,-38,165),focus=center.clone();
   const eye=new T.Vector3(),target=center.clone(),point=new T.Vector3();
   const picks=[],buttons=[],meshes=[];
   let selected=-1,travel,dist=2350;
@@ -106,26 +84,45 @@ export function makeLocal(root,reduce,invalidate,enter,resetZoom){
     const caption=document.createElement('button');
     caption.textContent=index===0?'银河系':item.id;
     caption.title=item.name;caption.dataset.member=item.id;
+    caption.setAttribute('aria-label',item.name);
     const leader=document.createElement('i');
+    leader.title=item.name;
     labels.append(leader,caption);picks.push({caption,leader});
     const b=document.createElement('button');
     b.textContent=index<5?item.name:item.id;
     b.dataset.galaxy=item.id;b.title=item.name;
     list.append(b);buttons.push(b);
-    b.onclick=caption.onclick=()=>go(index);
+    leader.onclick=b.onclick=caption.onclick=()=>go(index);
   });
   panel.querySelector('#lgAll').onclick=()=>go(-1);
   home.onclick=enter;
-  const bg=new T.BufferGeometry(),pos=[];
-  for(let i=0;i<16000;i++){
-    const y=(i+.5)/8000-1,r=Math.sqrt(1-y*y);
-    pos.push(4600*r*Math.cos(i*2.39996),4600*y,4600*r*Math.sin(i*2.39996));
+  const bg=new T.BufferGeometry(),pos=new Float32Array(32000*3),colors=new Float32Array(pos.length);
+  let seed=3171;
+  const random=()=>(seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296;
+  for(let i=0;i<pos.length;i+=3){
+    const y=random()*2-1,r=Math.sqrt(1-y*y),a=random()*2*Math.PI;
+    pos[i]=4600*r*Math.cos(a);pos[i+1]=4600*y;pos[i+2]=4600*r*Math.sin(a);
+    const v=.014+random()**6*.72;
+    colors[i]=v*.58;colors[i+1]=v*.7;colors[i+2]=v;
   }
-  bg.setAttribute('position',new T.Float32BufferAttribute(pos,3));
-  const stars=new T.Points(bg,new T.PointsMaterial({color:0xa1b9e2,size:1.58,transparent:true,opacity:.64,sizeAttenuation:false}));
+  bg.setAttribute('position',new T.BufferAttribute(pos,3));
+  bg.setAttribute('color',new T.BufferAttribute(colors,3));
+  const stars=new T.Points(bg,new T.PointsMaterial({vertexColors:true,size:1.35,transparent:true,opacity:.7,sizeAttenuation:false}));
   scene.add(stars);
+  let bounds,description;
+  function resize(){
+    const w=root.clientWidth,h=root.clientHeight;
+    bounds=root.querySelector('#lgWindow').getBoundingClientRect();
+    const desc=root.querySelector('#thDesc');
+    description=desc.hidden?null:desc.getBoundingClientRect();
+    // Fit both projection and labels to the available space. Portrait devices
+    // keep a full view of the target above the controls instead of behind them.
+    const span=Math.max(1,Math.min(bounds.height*1.18,bounds.width*1.08));
+    camera.fov=2*Math.atan(Math.tan(47*Math.PI/360)*h/span)*180/Math.PI;
+    camera.setViewOffset(w,h,(w-bounds.width)/2-bounds.left,(h-bounds.height)/2-bounds.top,w,h);
+  }
   return {
-    go,
+    go,resize,
     moving:()=>!!travel,
     render(renderer,view){
       if(travel){
@@ -146,32 +143,25 @@ export function makeLocal(root,reduce,invalidate,enter,resetZoom){
         if(t>=1)travel=null;
       }
       const w=root.clientWidth,h=root.clientHeight;
-      camera.setViewOffset(w,h,135,0,w,h);
       eye.setFromSphericalCoords(dist/view.zoom,Math.PI/2-view.tilt,view.yaw);
       camera.position.copy(focus).add(eye);camera.lookAt(focus);
       camera.updateMatrixWorld();stars.position.copy(camera.position);
-      const placed=[],desc=!root.querySelector('#thDesc').hidden;
+      const placed=[];
       for(const [i,mesh] of meshes.entries()){
-        const pixel=mesh.scale.x*renderer.domElement.height*1.15/camera.position.distanceTo(mesh.position);
+        const pixel=mesh.scale.x*renderer.domElement.height*camera.projectionMatrix.elements[5]*.5/camera.position.distanceTo(mesh.position);
         mesh.material.uniforms.span.value=pixel;
         point.copy(mesh.position).project(camera);
-        const x=(1+point.x)*w/2,y=(1-point.y)*h/2;
-        const {caption,leader}=picks[i];
-        caption.hidden=leader.hidden=true;
-        if(point.z< -1||point.z>1||x<55||x>w-346||y<95||y>h-104||i===selected)continue;
-        for(const dy of [0,-43,43,-86,86]){
-          const py=y+dy;
-          if(py<95||py>h-104||desc&&x<w*.28&&py>h*.62||
-            placed.some(([a,b])=>Math.abs(x-a)<110&&Math.abs(py-b)<41))continue;
-          placed.push([x,py]);
-          caption.hidden=false;
-          caption.style.transform='translate('+Math.round(x)+'px,'+Math.round(py)+'px)';
-          if(dy){
-            leader.hidden=false;
-            leader.style.cssText='left:'+x+'px;top:'+Math.min(y,py)+'px;height:'+Math.abs(dy)+'px';
-          }
-          break;
-        }
+        const x=Math.round((1+point.x)*w/2),y=Math.round((1-point.y)*h/2);
+        const pick=picks[i];
+        pick.caption.hidden=pick.leader.hidden=true;
+        pick.x=x;pick.y=y;
+        pick.visible=point.z>=-1&&point.z<=1&&x>=bounds.left+6&&x<=bounds.right-6&&
+          y>=bounds.top+6&&y<=bounds.bottom-6&&i!==selected;
+      }
+      for(const [i,pick] of picks.entries()){
+        if(!pick.visible)continue;
+        const width=i===0?42:pick.caption.textContent.length*(w<=740?7:9);
+        placeLabel(pick,width,bounds,description,placed,picks);
       }
       renderer.render(scene,camera);
     },

@@ -1,5 +1,6 @@
 import './sky-directory.css';
 import { shortName, lightYears } from './exo-atlas.js';
+import { directoryMove, showOptions } from './directory-navigation.js';
 
 const zodiac = 'Ari Tau Gem Cnc Leo Vir Lib Sco Sgr Cap Aqr Psc'.split(' ');
 const aliases = {
@@ -68,7 +69,7 @@ export function createSkyDirectory({ patterns, choose, openSystem, close }) {
       <button data-aim="sky:close" aria-label="关闭星座目录">${icon('M6 6l12 12M6 18L18 6')}</button>
     </div>
     <label class="system-input">${icon('M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0ZM16 16l5 5')}
-      <input type="search" autocomplete="off" placeholder="搜索星座、恒星或 HIP 编号" aria-label="搜索星座、恒星或 HIP 编号">
+      <input type="search" autocomplete="off" placeholder="搜索星座、恒星或 HIP 编号" aria-label="搜索星座、恒星或 HIP 编号" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="skyResults">
     </label>
     <div class="filter-bar">
       <button data-aim="sky:filter:all" aria-label="全部星座">全部</button>
@@ -76,7 +77,7 @@ export function createSkyDirectory({ patterns, choose, openSystem, close }) {
       <button data-aim="sky:filter:planets" aria-label="连线恒星中含行星系统" title="至少一颗连线恒星匹配行星系统"><i></i>连线星有行星</button>
       <button data-aim="sky:filter:regions" title="按天区内已归档宿主数量排序">天区系统数</button>
     </div>
-    <div class="sky-results"></div>
+    <div class="sky-results" id="skyResults" aria-label="匹配的星座或天区系统"></div>
     <div class="navigator-foot">
       <button data-aim="sky:prev" aria-label="上一页">${icon('M15 6l-6 6 6 6')}上一页</button>
       <output aria-live="polite"></output>
@@ -116,7 +117,7 @@ export function createSkyDirectory({ patterns, choose, openSystem, close }) {
     ]),
   );
 
-  let current, filter, matches, index, pageSize, region;
+  let current, filter, matches, cursor, pageSize, region;
   function card(p) {
     if (!cards.has(p)) {
       const button = document.createElement('button');
@@ -138,7 +139,7 @@ export function createSkyDirectory({ patterns, choose, openSystem, close }) {
   }
   function systemCard(host, i) {
     const b = document.createElement('button');
-    b.dataset.aim = 'sky:system:' + (index * pageSize + i);
+    b.dataset.aim = 'sky:system:' + i;
     b.dataset.system = host.name;
     b.className = 'sky-system-card';
     b.innerHTML = '<span><b></b><small></small></span>';
@@ -152,9 +153,12 @@ export function createSkyDirectory({ patterns, choose, openSystem, close }) {
   }
   function draw() {
     const pages = Math.max(1, Math.ceil(matches.length / pageSize));
-    index = Math.max(0, Math.min(pages - 1, index));
+    cursor = Math.max(0, Math.min(matches.length - 1, cursor));
+    const index = Math.floor(cursor / pageSize);
     const start = index * pageSize;
-    grid.replaceChildren(...matches.slice(start, start + pageSize).map(region ? systemCard : card));
+    const page = matches.slice(start, start + pageSize);
+    grid.replaceChildren(...page.map((entry, i) => region ? systemCard(entry, start + i) : card(entry)));
+    showOptions(input, grid, start, cursor, matches.length);
     if (!matches.length) {
       grid.innerHTML =
         '<div>没有匹配的' +
@@ -199,7 +203,7 @@ export function createSkyDirectory({ patterns, choose, openSystem, close }) {
         matches.sort((a, b) => rank(a) - rank(b));
       }
     } else searchPatterns(query);
-    if (reset) index = 0;
+    if (reset) cursor = 0;
     for (const b of region ? regionButtons : filters)
       b.setAttribute('aria-pressed', String(b.dataset.aim === 'sky:filter:' + filter));
     draw();
@@ -234,7 +238,7 @@ export function createSkyDirectory({ patterns, choose, openSystem, close }) {
       search();
     }
     if (action === 'prev' || action === 'next') {
-      index += action === 'prev' ? -1 : 1;
+      cursor = (Math.floor(cursor / pageSize) + (action === 'prev' ? -1 : 1)) * pageSize;
       draw();
     }
   };
@@ -245,18 +249,24 @@ export function createSkyDirectory({ patterns, choose, openSystem, close }) {
     if (event.key === 'Escape') {
       event.preventDefault();
       close();
-    } else if (event.key === 'Enter' && event.target === input && matches.length) {
-      event.preventDefault();
-      const first = matches[index * pageSize];
-      if (region) openSystem(first);
-      else select(first.id);
+    } else if (event.target === input) {
+      if (event.key === 'Enter' && !event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
+        event.preventDefault();
+        if (!matches.length) return;
+        if (region) openSystem(matches[cursor]);
+        else select(matches[cursor].id);
+        return;
+      }
+      const nextCursor = directoryMove(event, cursor, pageSize, matches.length);
+      if (nextCursor === null) return;
+      cursor = nextCursor;
+      draw();
     }
   };
   const resize = new ResizeObserver(() => {
     if (panel.hidden) return;
     const size = layout();
     if (size === pageSize) return;
-    index = Math.floor((index * pageSize) / size);
     pageSize = size;
     draw();
   });
@@ -287,6 +297,8 @@ export function createSkyDirectory({ patterns, choose, openSystem, close }) {
     },
     hide() {
       panel.hidden = true;
+      input.removeAttribute('aria-activedescendant');
+      input.setAttribute('aria-expanded', 'false');
     },
     dispose() {
       resize.disconnect();

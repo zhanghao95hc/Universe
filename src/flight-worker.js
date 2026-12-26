@@ -1,5 +1,5 @@
-import {decodeSector,nearest} from './flight-data.js';
-import {fetchVerified} from './gaia.js';
+import {decodeSector,flightOrder,nearest} from './flight-data.js';
+import {fetchVerified} from './gaia-tile.js';
 
 let xyz,ids;
 async function load(){
@@ -21,11 +21,14 @@ async function load(){
   ids=new BigUint64Array(await fetchVerified('/catalog/gaia-sources.bin',undefined,meta.sha256));
   if(start!==count||ids.length!==count)throw Error('DR3 编号与星点不一致');
   await Promise.all(Array.from({length:5},read));
-  // Keep XYZ and IDs available to the worker for hit testing and search.
-  self.postMessage({ready:true,xyz,mag,color,ids,links:meta.links},[mag.buffer,color.buffer]);
+  // The GPU needs positions but never the 8 MiB table of 64-bit source IDs.
+  const order=flightOrder(count);
+  self.postMessage({ready:true,xyz,mag,color,order,count,links:meta.links},[mag.buffer,color.buffer,order.buffer]);
 }
 self.onmessage=({data})=>{
   if(data.start)load().catch(error=>self.postMessage({error:error.message}));
-  else if(data.lookup)self.postMessage({found:ids.indexOf(BigInt(data.lookup)),lookup:data.lookup});
-  else if(data.pick)self.postMessage({selected:nearest(xyz,...data.pick),epoch:data.epoch});
+  else if(data.lookup||data.pick){
+    const selected=data.lookup?ids.indexOf(BigInt(data.lookup)):nearest(xyz,...data.pick);
+    self.postMessage({selected,sourceId:ids[selected]?.toString(),epoch:data.epoch,lookup:data.lookup,go:data.go});
+  }
 };

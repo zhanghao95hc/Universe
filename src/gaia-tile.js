@@ -1,6 +1,17 @@
 import {SUN_X,WORLD_PER_PC as unit} from './stellar-data.js';
 const side=250;
 
+export async function fetchVerified(url,signal,sha) {
+  const res=await fetch(url,{signal,cache:'no-cache'});
+  if(!res.ok)throw Error('HTTP '+res.status);
+  if(!sha)return res.json();
+  const bytes=await res.arrayBuffer();
+  const hash=await crypto.subtle.digest('SHA-256',bytes);
+  if(Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')!==sha)
+    throw Error('校验失败');
+  return bytes;
+}
+
 export function decodeTile(buffer,cell) {
   if (buffer.byteLength !== cell.count*8) throw Error('Gaia 分区长度异常');
   const data=new DataView(buffer),n=cell.count;

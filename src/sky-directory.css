@@ -78,7 +78,8 @@
   background: linear-gradient(104deg, #064059, #091e32);
   box-shadow: inset 3px 0 #1cecff;
 }
-#skyDirectory .sky-results > button:is(:hover, :focus-visible, .aimed) {
+#skyDirectory .sky-results > button:is(:hover, :focus-visible, .aimed),
+#skyDirectory:has(input:focus) .sky-results > button[aria-selected=true] {
   --chart: #ffca65;
   border-color: #bd8f54;
 }

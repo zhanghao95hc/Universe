@@ -12,6 +12,7 @@ import './science-models.css';
 import './sky.css';
 import './deep-space.css';
 import { setupWorkspace, updatePlayback } from './workspace.js';
+import './responsive.css';
 
 mountUI();
 let dwell = createPointDwell(dwellMs());
@@ -41,8 +42,25 @@ function notify(msg) {
   $('notice').hidden = false;
   noticeTimer = setTimeout(() => ($('notice').hidden = true), 2800);
 }
+const touch = matchMedia('(pointer:coarse)');
+const searchKey = /Mac/.test(navigator.platform) ? '⌘ K' : 'Ctrl + K';
+function navigationHint({ mode, isModel, focus, canExplode }) {
+  const zoom = touch.matches ? '双指缩放' : '滚轮缩放';
+  if (mode === 'deep') return '拖动旋转星云或星团 · ' + zoom;
+  if (isModel) return canExplode ? '点选部件查看信息 · 拖动滑块拆解模型' : '拖动旋转 · 点选部件查看信息';
+  if (focus) return '拖动旋转查看细节 · ' + zoom;
+  if (mode === 'sky') return '点选恒星查看距离 · 金环可进入行星系统';
+  if (mode === 'overview')
+    return touch.matches ? '轻点标记进入系统 · 双指缩放' : '点击标记进入系统 · 滚轮缩放 · ' + searchKey + ' 搜索';
+  if (mode === 'solar') return '点选天体查看特写 · ' + zoom;
+  return '选择标记或通过恒星列表定位';
+}
 function report(message) {
   if (message && activeHand === 'point') $('notice').hidden = true;
+  if (!message && cameraState !== 'running') {
+    text($('gestureStatus'), navigationHint(current));
+    return;
+  }
   const { mode, isModel, focus } = current;
   const hint =
     mode === 'deep' ? '张掌旋转星云或星团 · 食指停留返回星图' :
@@ -147,7 +165,7 @@ function onView(view) {
     };
     $('trail').append(item);
   }
-  drawIcons();
+  drawIcons($('trail'));
   $('contextHint').textContent = isModel
     ? '概念展示'
     : mode === 'catalog'
@@ -322,14 +340,15 @@ function cameraStatus({ state, message }) {
     { idle: 'OFFLINE', loading: 'CONNECTING', running: 'LIVE', error: 'OFFLINE' }[state],
   );
   $('cameraLive').classList.toggle('connected', state === 'running');
-  drawIcons();
+  drawIcons(button);
   if (state === 'error') notify(message);
-  if (state === 'idle' || state === 'error') report();
+  if (current && state !== 'loading') report();
 }
 try {
   studio = createStudio({ onView, report, notify, cancelAim });
 } catch (error) {
   console.error(error);
+  $('preparing').hidden = true;
   $('renderError').dataset.reason=String(error?.message||error);
   $('renderError').hidden = false;
   for (const b of document.querySelectorAll('button,input,select'))
@@ -446,7 +465,7 @@ document.addEventListener('fullscreenchange', () => {
   button.innerHTML = '<i data-lucide="' + (f ? 'minimize' : 'maximize') + '"></i>';
   button.title = f ? '退出全屏' : '全屏';
   button.setAttribute('aria-label', button.title);
-  drawIcons();
+  drawIcons(button);
 });
 function hitAt(event) {
   const box = studio.canvas.getBoundingClientRect();

@@ -192,7 +192,10 @@ function milkyWay(uniforms) {
   const disc = new Group();
   disc.name = '银河系结构示意';
   let seed = 15937;
-  const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+  const random = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) | 0;
+    return (seed >>> 0) / 4294967296;
+  };
   const normal = () => (random() + random() + random() + random() - 2) * 1.73;
   const pick = (colors) => colors[Math.floor(random() * colors.length)];
   const cold = [0x92baff, 0x6091ff, 0x6cb7ff, 0xc2cbff, 0xd6ddff, 0xae9dff];
@@ -207,7 +210,9 @@ function milkyWay(uniforms) {
   const knots = points(480 * 28);
 
   function star(x, y, z, tint, energy) {
-    const intensity = random() ** 8;
+    const square = random() ** 2;
+    const fourth = square * square;
+    const intensity = fourth * fourth;
     const bright = random() < 0.0013;
     const size = 1.1 + 1.48 * intensity + (bright ? 14.5 : 0);
     stars.add(x, y, z, tint, size, (bright ? 2.48 : 0.12 + 0.35 * intensity) * energy);
@@ -292,7 +297,7 @@ function milkyWay(uniforms) {
   return disc;
 }
 
-export function createGalaxy({ onCatalog = () => {}, onStars, invalidate=()=>{} } = {}) {
+export function createGalaxy({ onCatalog = () => {}, onStars, invalidate=()=>{}, starBuffer } = {}) {
   const group = new Group();
   const sunPosition = new Vector3(SUN_X, 0, 0);
   const uniforms = {
@@ -337,13 +342,18 @@ export function createGalaxy({ onCatalog = () => {}, onStars, invalidate=()=>{} 
   let catalog, setCatalogRange;
   const request = new AbortController();
   const url = (import.meta.env?.BASE_URL ?? '/') + 'catalog/hyg-v41.bin';
-  onCatalog({ state: 'loading', count: 0 });
-  fetch(url, { signal: request.signal })
-    .then((response) => {
-      if (!response.ok) throw new Error(`HYG ${response.status}`);
-      return response.arrayBuffer();
-    })
-    .then((buffer) => {
+  let loading = false;
+  async function loadCatalog() {
+    if (loading || catalog || request.signal.aborted) return;
+    loading = true;
+    onCatalog({ state: 'loading', count: 0 });
+    try {
+      let buffer = starBuffer;
+      if (!buffer) {
+        const response = await fetch(url, { signal: request.signal });
+        if (!response.ok) throw new Error(`HYG ${response.status}`);
+        buffer = await response.arrayBuffer();
+      }
       if (request.signal.aborted) return;
       const data = readCatalog(buffer);
       onStars?.(buffer);
@@ -354,10 +364,14 @@ export function createGalaxy({ onCatalog = () => {}, onStars, invalidate=()=>{} 
       catalog.onBeforeRender = beforeDraw;
       group.add(catalog);
       onCatalog({ state: 'ready', count: STAR_COUNT });
-    })
-    .catch(() => {
+    } catch {
+      starBuffer = null;
       if (!request.signal.aborted) onCatalog({ state: 'error', count: 0 });
-    });
+    } finally {
+      loading = false;
+    }
+  }
+  loadCatalog();
 
   function update({ time, distance, catalogOnly, zoom = 1, opacity = 1, center = origin }) {
     const magnification = Number.isFinite(zoom) ? Math.max(1, zoom) : 1;
@@ -404,6 +418,7 @@ export function createGalaxy({ onCatalog = () => {}, onStars, invalidate=()=>{} 
   }
   return {
     group,
+    retryCatalog: loadCatalog,
     sunPosition,gaia,
     get sunStrength() {
       return uniforms.sunStrength.value;

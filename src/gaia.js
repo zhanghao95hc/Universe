@@ -1,7 +1,7 @@
 import {Vector3,Group} from 'three';
 import {SUN_X,WORLD_PER_PC} from './stellar-data.js';
-import {decodeTile,tileDistance} from './gaia-tile.js';
-export {decodeTile,tileDistance};
+import {decodeTile,tileDistance,fetchVerified} from './gaia-tile.js';
+export {decodeTile,tileDistance,fetchVerified};
 
 const base='/catalog/gaia/';
 const key=c=>c.key.join('_');
@@ -15,17 +15,6 @@ export function selectCells(cells,local,pc,held) {
     const margin=held.has(key(cell))?Math.min(10,pc*.08):0;
     return {cell,d:d-margin};
   }).filter(a=>a.d<=pc*1.5).sort((a,b)=>a.d-b.d).slice(0,12).map(a=>a.cell);
-}
-
-export async function fetchVerified(url,signal,sha) {
-  const res=await fetch(url,{signal,cache:'no-cache'});
-  if(!res.ok)throw Error('HTTP '+res.status);
-  if(!sha)return res.json();
-  const bytes=await res.arrayBuffer();
-  const hash=await crypto.subtle.digest('SHA-256',bytes);
-  if(Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')!==sha)
-    throw Error('校验失败');
-  return bytes;
 }
 
 function decoder(){

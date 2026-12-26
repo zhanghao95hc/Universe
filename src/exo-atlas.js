@@ -120,11 +120,13 @@ export function exactPlanet(host, query) {
 // One point buffer per atlas, ordered by distance. All positions use the same
 // Galactic frame as HYG. Only the few readable labels are mounted in the DOM.
 export function createHostLayer(atlas) {
-  const xyz = [],
-    rgb = [],
-    sizes = [];
-  for (const h of atlas.placed) {
-    xyz.push(...h.position.toArray());
+  const count = atlas.placed.length;
+  const xyz = new Float32Array(count * 3),
+    rgb = new Float32Array(count * 3),
+    sizes = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    const h = atlas.placed[i];
+    h.position.toArray(xyz, 3 * i);
     const c = !h.teff
       ? 0x7bdbff
       : h.teff < 3700
@@ -134,13 +136,15 @@ export function createHostLayer(atlas) {
           : h.teff < 6250
             ? 0xfff1d6
             : 0x9fceff;
-    rgb.push((c >> 16) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255);
-    sizes.push(1 + Math.min(4, h.planets.length) * 0.1);
+    rgb[3 * i] = (c >> 16) / 255;
+    rgb[3 * i + 1] = ((c >> 8) & 255) / 255;
+    rgb[3 * i + 2] = (c & 255) / 255;
+    sizes[i] = 1 + Math.min(4, h.planets.length) * 0.1;
   }
   const geometry = new T.BufferGeometry();
-  geometry.setAttribute('position', new T.Float32BufferAttribute(xyz, 3));
-  geometry.setAttribute('tint', new T.Float32BufferAttribute(rgb, 3));
-  geometry.setAttribute('diameter', new T.Float32BufferAttribute(sizes, 1));
+  geometry.setAttribute('position', new T.BufferAttribute(xyz, 3));
+  geometry.setAttribute('tint', new T.BufferAttribute(rgb, 3));
+  geometry.setAttribute('diameter', new T.BufferAttribute(sizes, 1));
   const intensity = new T.BufferAttribute(new Float32Array(sizes.length), 1);
   intensity.setUsage(T.DynamicDrawUsage);
   geometry.setAttribute('strength', intensity);

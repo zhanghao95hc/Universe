@@ -13,11 +13,20 @@ export function equatorial({x,y,z}) {
 }
 
 // 64-bit IDs must never pass through a JS Number.
-export function recordAt(data,i) {
-  if(!Number.isInteger(i)||i<0||i>=data.ids.length)return null;
+export function recordAt(data,i,sourceId=data.ids?.[i]) {
+  if(!Number.isInteger(i)||i<0||i*3>=data.xyz.length||sourceId==null)return null;
   const p=new Vector3().fromArray(data.xyz,i*3);
-  const id=data.ids[i].toString(),bp=data.mag[i*2+1];
+  const id=sourceId.toString(),bp=data.mag[i*2+1];
   return {id,position:p,g:data.mag[i*2]/10,bp:bp===255?null:(bp-40)/44,...equatorial(p),host:data.links[id]};
+}
+
+// Draw one interleaved quarter while moving and all four quarters at rest.
+// The first draw range must match the indices visited by nearest(..., 4).
+export function flightOrder(count) {
+  const order=new Uint32Array(count);
+  let n=0;
+  for(let k=0;k<4;k++)for(let i=k;i<count;i+=4)order[n++]=i;
+  return order;
 }
 
 export function distanceText(pc){
@@ -28,8 +37,8 @@ export function distanceText(pc){
   return Math.round(au*149597870.7).toLocaleString('zh-CN')+' km';
 }
 
-// A single stable projection for picking in the worker. Skip samples behind
-// the camera. Follow the same subsampling interval as the 3D renderer.
+// Follow the renderer's subsampling interval and clip volume. Check depth
+// only for candidate hits, since most of the million stars miss in X or Y.
 export function nearest(xyz,m,width,height,u,v,step,radius) {
   let best=-1,dist=radius*radius;
   for(let j=0;j<xyz.length;j+=3*step){
@@ -40,7 +49,11 @@ export function nearest(xyz,m,width,height,u,v,step,radius) {
     if(Math.abs(dx)>radius)continue;
     const dy=(.5-(m[1]*x+m[5]*y+m[9]*z+m[13])/w*.5-v)*height;
     const d=dx*dx+dy*dy;
-    if(d<dist){dist=d;best=j/3;}
+    if(d<dist){
+      const depth=m[2]*x+m[6]*y+m[10]*z+m[14];
+      if(depth< -w||depth>w)continue;
+      dist=d;best=j/3;
+    }
   }
   return best;
 }
@@ -55,6 +68,8 @@ export function decodeSector(buf,cell,start,xyz,mag,color){
     mag[2*i]=view.getUint8(o+7);
     mag[2*i+1]=c;
     const warm=c===255?.42:Math.max(0,Math.min(1,(c-36)/148));
-    color.set([139+116*Math.min(1,2*warm),211-72*warm,255-154*warm],i*3);
+    color[i*3]=139+116*Math.min(1,2*warm);
+    color[i*3+1]=211-72*warm;
+    color[i*3+2]=255-154*warm;
   }
 }

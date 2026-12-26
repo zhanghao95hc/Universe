@@ -72,8 +72,8 @@ const icons = {
   PanelLeftClose,
 };
 export const $ = (id) => document.getElementById(id);
-export function drawIcons() {
-  createIcons({ icons, attrs: { 'stroke-width': 1.7, 'aria-hidden': 'true' } });
+export function drawIcons(root = document) {
+  createIcons({ root, icons, attrs: { 'stroke-width': 1.7, 'aria-hidden': 'true' } });
 }
 const icon = (name) => `<i data-lucide="${name}"></i>`;
 const tool = (id, name, label) =>
@@ -152,6 +152,7 @@ export function mountUI() {
    <div class="tools"><div class="journey">${tool('goPrev', 'chevron-left', '上一位置 (Alt+←)')}${tool('goNext', 'chevron-right', '下一位置 (Alt+→)')}</div><button id="launchTheater" title="天象剧场 (T)" aria-label="天象剧场 (T)">天象</button><button id="launchFlight" title="自由飞行 (G)" aria-label="自由飞行 (G)">${icon('plane')}飞行</button>${tool('immersive', 'panel-left-close', '沉浸探索 (I)')}${tool('screenshot', 'camera', '保存三维画面')}${tool('fullscreen', 'maximize', '全屏')}</div>
   </div>
   <div id="scene">
+   <div id="preparing" role="status">正在绘制银河系…</div>
    <div class="scene-label"><small id="eyebrow"></small><h1 id="sceneTitle"></h1><span id="subtitle"></span>
     <div id="regionCoords" aria-label="取景中心相对银心的示意坐标，单位秒差距"></div>
    </div>
@@ -208,9 +209,10 @@ export function mountUI() {
    </div>
    <section id="navigator" aria-label="行星系统目录" hidden>
      <div class="navigator-head"><h2>行星系统</h2><small id="systemCount"></small><button class="tool" aria-label="关闭目录" data-aim="dismiss">${icon('x')}</button></div>
-     <label class="system-input">${icon('search')}<input id="systemQuery" type="search" autocomplete="off" placeholder="搜恒星、行星或 HIP / HD 编号" aria-label="搜索行星系统"></label>
+     <label class="system-input">${icon('search')}<input id="systemQuery" type="search" autocomplete="off" placeholder="搜恒星、行星或 HIP / HD 编号" aria-label="搜索行星系统" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="systemResults"></label>
      <div class="filter-bar"><button data-aim="filter:near">按距离</button><button data-aim="filter:multi">多行星</button><button data-aim="filter:imaged">直接成像</button><button data-aim="filter:unknown">距离未知</button></div>
-     <div id="systemResults"></div>
+     <div id="systemResults" role="listbox" aria-label="匹配的系统与行星"></div>
+     <div id="systemEmpty" hidden></div>
      <div class="navigator-foot"><button data-aim="prev" aria-label="上一页">${icon('chevron-left')}上一页</button><output id="pageReadout"></output><button data-aim="next" aria-label="下一页">下一页${icon('chevron-right')}</button></div>
    </section>
    <button id="back" hidden>${icon('chevron-left')}<span></span></button>
@@ -267,11 +269,6 @@ export function mountUI() {
 <dialog id="details"><div class="dialog-head"><h2 id="dialogTitle"></h2>${tool('close', 'x', '关闭')}</div><div id="dialogBody"></div></dialog>`;
   drawIcons();
   setupModelLibrary();
-  for (const button of document.querySelectorAll('.mobile-tabs button')) {
-    button.onclick = () => {
-      document.querySelector('main').dataset.pane = button.dataset.pane;
-    };
-  }
   $('reloadScene').onclick = () => location.reload();
   $('close').onclick = () => $('details').close();
   $('details').onclick = (e) => {
@@ -290,6 +287,9 @@ export function mountUI() {
   <h3>星座</h3><p>在银河星图选择「星座」，从地球视角辨认全天星座。通过星座目录搜索星座、恒星或 HIP 编号。点选或用食指停留 1.5 秒可切换星座、查看星名和距离，指向带金环的恒星可进入行星系统。</p>
   <p>选择「三维纵深」，张掌旋转，观察组成星座的恒星离太阳有多远。虚线指向太阳，缺少距离的恒星只在地球视角显示。「地球视角」按 J2000 星表方向展示全天，未按当地时刻和地平线裁剪。</p>
   <h3>探索记录与天区</h3><p>按 Ctrl + K 或打开顶栏搜索，可直达太阳系天体、星座、深空目标或指定行星。收藏视角可以保存当前取景，在本机重新打开。选中「星表覆盖」查看已收录系统的投影密度，距离提示以三维取景中心为起点。</p>
+  <p>在系统目录或星座目录的搜索框里，按 ↑ 或 ↓ 选择结果，Page Up 或 Page Down 翻页，回车进入，Esc 关闭目录。从行星系统返回同一张星图时，系统目录会保留刚才的筛选和选中项。</p>
+  <h3>飞行与天象剧场</h3><p>按 G 进入自由飞行。拖动转向，滚轮或双指缩放可前进、后退。W、S 前后移动，A、D 左右移动，空格刹停。输入系统名或 Gaia DR3 编号，按回车飞向目标。</p>
+  <p>按 T 打开天象剧场，按 L 直达本星系群。试试「轨道实验」里的「半径 ×2」，再按「推进 1 年」看行星走了多远。虚线标出 1 AU，轨距经过压缩。模型采用圆轨道，忽略行星质量，恒星质量和光度可单独调整。</p>
   <p>星座的天区系统按天球边界归类。天区中投影相邻的系统，在三维空间中可能相距遥远。缺少距离的目标只在方向图层和目录展示。</p>
   <h3>单手控制</h3><p>手掌朝向镜头，整只手放入取景框。尽量保持光线均匀。握拳平移、张掌旋转。缩放时伸直食指和小指，收起中指和无名指，拇指自然放松。伸出食指和中指保持 0.7 秒复位。单手校准可调整指针范围、灵敏度、缩放启动距离和停留时间。</p>
   <h3>星绘与导出</h3><p>在星座的地球视角切换「星绘」，图案为原创艺术示意。相机按钮可以导出纯净画面、科学标注或探索海报，最高 3840 × 2160。图片只包含三维场景和选定的题注。</p>
@@ -305,7 +305,7 @@ export function mountUI() {
       `
   <h3>银河系与近邻恒星</h3><p>银河旋臂、中心棒、局部星云和背景星团均为三维程序化示意，不参与系统选择。近邻视图取自 <a href="/catalog/LICENSE.txt" target="_blank" rel="noopener">HYG 4.1 · David Nash / Astronomy Nexus</a>，共 109,400 条距离太阳不超过 1,000 秒差距的恒星记录。星表覆盖不完整，颜色及亮度经过显示调整。</p>
   <p>星表经筛选、压缩和坐标变换，衍生数据按 <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a> 共享。</p>
-  <p>Gaia DR3 为太阳周边约 500 pc 内的抽样，仅用作背景。与 HYG 可能重叠。真实比例保留已知半径和线性轨距，系外轨道方向、初相为示意。宜居带只表示辐照条件。<a href="/catalog/observations.txt" target="_blank" rel="noopener">ESA Gaia、NASA 误差与模型来源</a></p>
+  <p>Gaia DR3 为太阳周边约 500 pc 内的抽样，在星图中作为背景，在自由飞行中可按编号定位。部分记录与 HYG 重叠。真实比例保留已知半径和线性轨距，系外轨道方向、初相为示意。宜居带只表示辐照条件。<a href="/catalog/observations.txt" target="_blank" rel="noopener">ESA Gaia、NASA 误差与模型来源</a></p>
   <h3>全天星座</h3><p>连线取自 Stellarium 现代星空，中文星名参考 Stellarium 中国星空，坐标、视星等和距离估计取自 HYG 4.1。星座连线用于辨认图案，与天区边界及恒星的物理联系无关。地球视角以日心近似，背景星云为装饰。<a href="/catalog/constellations.txt" target="_blank" rel="noopener">数据处理、署名与 CC BY-SA 4.0 许可</a></p>
   <p>天区边界和归属计算来自 <a href="/catalog/sky-boundaries.txt" target="_blank" rel="noopener">Astronomy Engine · MIT</a>，独立于星座连线。</p>
   <h3>深空天体</h3><p>位置与编号改编自 OpenNGC © Mattia Verga（CC BY-SA 4.0）。距离与亮度参考 NASA 哈勃梅西耶目录及摄影指南表 4。近景由程序生成，颜色和内部结构为示意。<a href="/catalog/deep-space.txt" target="_blank" rel="noopener">逐项来源与许可说明</a></p>

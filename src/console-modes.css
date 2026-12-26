@@ -41,6 +41,6 @@ main[data-workspace=research] .right>.panel, main[data-workspace=teaching] .righ
 @media(min-width:1051px) {
   #app{height:100dvh}
   #app main{min-height:0;grid-template-rows:minmax(0,1fr)}
-  #app main aside{min-height:0;scrollbar-width:thin;overflow-y:auto}
+  #app main > aside{min-height:0;scrollbar-width:thin;overflow-y:auto}
   #app footer{flex-shrink:0}
 }

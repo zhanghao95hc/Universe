@@ -15,6 +15,7 @@ import { createSkyDirectory } from './sky-directory.js';
 import { assignRegions } from './sky-regions.js';
 import { skyNames } from './constellation-names.js';
 import { shortName } from './exo-atlas.js';
+import { createViewGestures } from './view-gestures.js';
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const v = new T.Vector3();
@@ -66,7 +67,6 @@ function createSky(
     pose,
     resetPose,
     flight,
-    drag,
     active = false,
     pinned = null,
     hover = null;
@@ -108,7 +108,7 @@ function createSky(
   function open(hand = false, region = null) {
     if (isOpen()) return close();
     cancelAim();
-    drag = null;
+    gestures.reset();
     directory.open(hand, current.id, region);
   }
   function setTitle() {
@@ -136,6 +136,14 @@ function createSky(
     $('skyRegionList').textContent =
       '本天区 · ' + (current.systems?.length.toLocaleString('zh-CN') || '—');
   }
+  // On a dense chart the 22px buttons can overlap. Use the same nearest
+  // projection as the canvas, but keep explicit label and keyboard actions.
+  function pointedStar(e, item) {
+    if (e.target !== item.el) return item;
+    const box = canvas.getBoundingClientRect();
+    const hit = pick(e.clientX - box.left, e.clientY - box.top, false);
+    return hit?.star ? hit : item;
+  }
   function select() {
     labels.replaceChildren();
     if (!depth) labels.append(...nearby.map((n) => n.el));
@@ -143,6 +151,7 @@ function createSky(
     items = members.map((s) => {
       const el = document.createElement('button');
       el.className = 'sky-target';
+      el.hidden = true;
       el.dataset.hip = s.hip;
       el.setAttribute('aria-label', labelOf(s));
       const span = document.createElement('span');
@@ -153,9 +162,14 @@ function createSky(
       el.append(span);
       const item = { id: 'hip:' + s.hip, name: labelOf(s), star: s, el, span, visible: false };
       el.onclick = (e) => {
-        if (!moved(e)) activate(item.id);
+        if (moved(e)) return;
+        const chosen = e.detail ? pointedStar(e, item) : item;
+        if (chosen !== item) chosen.el.focus({ preventScroll: true });
+        activate(chosen.id);
       };
-      el.onpointerenter = () => mark(item);
+      el.onpointerenter = el.onpointermove = (e) => {
+        if (!e.buttons) mark(pointedStar(e, item));
+      };
       el.onpointerleave = () => mark(null);
       el.onfocus = () => mark(item);
       el.onblur = () => mark(null);
@@ -165,7 +179,13 @@ function createSky(
   }
   function homePose() {
     const base = skyPose(current, depth, camera.aspect);
-    return !depth && showBounds ? model.fitBounds(base, current.id, camera.aspect) : base;
+    const frame = !depth && showBounds ? model.fitBounds(base, current.id, camera.aspect) : base;
+    // The dock wraps to two rows on small canvases. Keep the reset view
+    // outside its hit area without changing saved views or manual zooms.
+    const inset = width <= 735 ? 112 : 82;
+    const usable = Math.max(.34, 1 - 2 * inset / height);
+    if (usable >= .702) return frame;
+    return { ...frame, fov: T.MathUtils.radToDeg(2 * Math.atan(Math.tan(angle(frame.fov)/2)*.702/usable)) };
   }
   function show(pattern, mode = depth, smooth = true, star = null, restored = null) {
     if (!pattern) return false;
@@ -175,7 +195,8 @@ function createSky(
     const resume = depth && !mode && pattern === current && smooth && rememberedEarth;
     close();
     cancelAim();
-    hover = drag = null;
+    hover = null;
+    gestures.reset();
     pinned = star;
     current = pattern;
     depth = mode;
@@ -269,7 +290,7 @@ function createSky(
     directory.hide();
     $('skyUI').hidden = true;
     mark(null);
-    drag = null;
+    gestures.reset();
     active = false;
     canvas.style.cursor = 'grab';
   }
@@ -594,42 +615,34 @@ function createSky(
     }
     invalidate();
   }
-  let markerStart;
+  const gestures = createViewGestures({
+    rotate: (dx, dy) => transform('open', dx / width, dy / height),
+    pan: (dx, dy) => transform('fist', dx / width, dy / height),
+    zoom: delta => zoom(Math.exp(delta)),
+  });
   function moved(e) {
-    return (
-      e.detail &&
-      markerStart &&
-      Math.hypot(e.clientX - markerStart.x, e.clientY - markerStart.y) > 5
-    );
+    return e.detail && gestures.consumed;
   }
   function down(e) {
     if (!active || isOpen() || flight) return;
-    if (e.currentTarget === labels) markerStart = { x: e.clientX, y: e.clientY };
-    e.target.closest('button,canvas').setPointerCapture(e.pointerId);
-    drag = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    const surface = e.target.closest('button,canvas');
+    if (surface) gestures.down(e, surface);
   }
-  function move(e) {
-    if (!active || drag?.id !== e.pointerId || !e.buttons) return;
-    transform(
-      e.buttons === 2 ? 'fist' : 'open',
-      (e.clientX - drag.x) / width,
-      (e.clientY - drag.y) / height,
-    );
-    drag.x = e.clientX;
-    drag.y = e.clientY;
+  function suppressDragClick(e) {
+    if (active && moved(e)) e.stopImmediatePropagation();
   }
-  const end = () => {
-    drag = null;
-  };
   const context = (e) => {
     if (active) e.preventDefault();
   };
   const events = {
     pointerdown: down,
-    pointermove: move,
-    lostpointercapture: end,
+    pointermove: gestures.move,
+    pointerup: gestures.up,
+    pointercancel: gestures.cancel,
+    lostpointercapture: gestures.cancel,
     contextmenu: context,
   };
+  canvas.addEventListener('click', suppressDragClick, true);
   for (const surface of [canvas, labels])
     for (const [type, handler] of Object.entries(events)) surface.addEventListener(type, handler);
   function drawView() {
@@ -665,7 +678,7 @@ function createSky(
         flight = null;
       }
       dirty = true;
-    } else if (auto && !drag && !isOpen() && !hover) {
+    } else if (auto && !gestures.active && !isOpen() && !hover) {
       transform('open', delta * 0.021, 0);
       dirty = true;
     }
@@ -724,6 +737,7 @@ function createSky(
     dispose() {
       controls.remove();
       locator.remove();
+      canvas.removeEventListener('click', suppressDragClick, true);
       for (const surface of [canvas, labels])
         for (const [type, handler] of Object.entries(events))
           surface.removeEventListener(type, handler);

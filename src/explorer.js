@@ -4,6 +4,7 @@ import { SUN_X } from './stellar-data.js';
 import { scaleStops, zoomAt, railPosition, railZoom, FIELD_PC, GALAXY_RADIUS } from './galactic-zoom.js';
 import { armAngle } from './galaxy.js';
 import { showFacts } from './exo-facts.js';
+import { directoryMove, showOptions } from './directory-navigation.js';
 import './explorer.css';
 
 function createLocator() {
@@ -109,6 +110,7 @@ export function createExplorer({ activate, seekZoom, cancelAim }) {
   const locate = createLocator();
   const panel = $('navigator'),
     results = $('systemResults'),
+    empty = $('systemEmpty'),
     input = $('systemQuery');
   const browse = $('browseSystems'),
     dock = $('destinations'),
@@ -125,6 +127,8 @@ export function createExplorer({ activate, seekZoom, cancelAim }) {
   function close() {
     if (!isOpen()) return;
     panel.hidden = true;
+    input.setAttribute('aria-expanded', 'false');
+    input.removeAttribute('aria-activedescendant');
     cancelAim();
     browse.focus({ preventScroll: true });
   }
@@ -139,6 +143,9 @@ export function createExplorer({ activate, seekZoom, cancelAim }) {
     const start = pageIndex * n;
     const page = matched.slice(start, start + n);
     choices.clear();
+    results.hidden = !page.length;
+    empty.hidden = !!page.length;
+    empty.replaceChildren();
     results.replaceChildren(
       ...page.map((host, i) => {
         const planet = exactPlanet(host, input.value);
@@ -147,13 +154,14 @@ export function createExplorer({ activate, seekZoom, cancelAim }) {
         return button;
       }),
     );
+    showOptions(input, results, start, cursor, matched.length);
     if (!page.length) {
       const other = filter === 'near' ? 0 : data.search(input.value).length;
       if (other) {
         const expand = textNode('button', '在全部系统中查看 ' + fmt(other) + ' 个匹配项');
         expand.dataset.aim = 'filter:near';
-        results.append(textNode('p', '当前筛选条件下没有匹配项'), expand);
-      } else results.append(textNode('p', '没有匹配的系统，请检查名称或编号'));
+        empty.append(textNode('p', '当前筛选条件下没有匹配项'), expand);
+      } else empty.append(textNode('p', '没有匹配的系统，请检查名称或编号'));
     }
     panel.querySelector('[data-aim=prev]').disabled = !pageIndex;
     panel.querySelector('[data-aim=next]').disabled = pageIndex === pages - 1;
@@ -174,10 +182,17 @@ export function createExplorer({ activate, seekZoom, cancelAim }) {
       e.stopPropagation();
       close();
     }
-    if (e.key === 'Enter' && e.target === input && choices.size) {
+    if (e.target !== input || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (e.key === 'Enter') {
       e.preventDefault();
-      activate(choices.keys().next().value);
+      const selected = results.querySelector('[aria-selected="true"]') || empty.querySelector('button');
+      if (selected) activate(selected.dataset.aim);
+      return;
     }
+    const next = directoryMove(e, cursor, size(), matched.length);
+    if (next === null) return;
+    cursor = next;
+    drawPage();
   };
   function open(hand = false) {
     if (!data) return;

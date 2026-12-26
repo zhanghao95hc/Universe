@@ -24,6 +24,8 @@ export function createTargets(onSelect) {
   function button(item) {
     const el = document.createElement('button');
     el.className = 'target ' + item.kind;
+    // The first projection may wait for shader compilation.
+    el.hidden = true;
     el.setAttribute('aria-label', item.aria || '查看' + item.name);
     const caption = document.createElement('span');
     caption.textContent = item.label || item.name;
@@ -48,10 +50,19 @@ export function createTargets(onSelect) {
   function place(camera, w, h, show, field = null) {
     overviewZoom = field?.zoom ?? 1;
     const occupied = [];
+    const planets = show && list[0]?.kind === 'planet';
+    // Project every body before placing the first caption. Outer planets
+    // can lie in front of the inner orbits at the current UTC date.
+    const focal = h / (2 * Math.tan(MathUtils.degToRad(camera.fov / 2)));
     for (const item of list) {
       const v = temp.copy(item.position).project(camera);
-      const x = (item.x = ((v.x + 1) * w) / 2),
-        y = (item.y = ((1 - v.y) * h) / 2);
+      item.x = (v.x + 1) * w / 2;
+      item.y = (1 - v.y) * h / 2;
+      item.inFront = v.z > -1 && v.z < 1;
+      if (planets) item.disc = focal * (item.radius || 0) / Math.max(camera.near, camera.position.distanceTo(item.position));
+    }
+    for (const item of list) {
+      const { x, y } = item;
       const major = item.kind === 'beacon',
         isStar = item.kind.startsWith('catalog-star');
       if (item.host && occupied.length > Math.min(12, Math.floor((w * h) / 41000))) {
@@ -60,7 +71,7 @@ export function createTargets(onSelect) {
         continue;
       }
       const pad = major ? 14 : 10;
-      item.visible = v.z > -1 && v.z < 1 && x > pad && x < w - pad && y > pad && y < h - pad;
+      item.visible = item.inFront && x > pad && x < w - pad && y > pad && y < h - pad;
       const el = item.el;
       if (major) {
         const strength = field?.sunStrength ?? 1;
@@ -107,39 +118,49 @@ export function createTargets(onSelect) {
       const angled = major && field && overviewZoom < 3.1;
       const gap = angled ? Math.min(w * 0.055, 56) : major ? 24 : 12;
       const labelWidth = major ? 73 : isStar ? Math.max(62, item.name.length * 8 + 18) : 45;
-      const range = camera.position.distanceTo(item.position);
-      const pixels = ((item.radius || 0) * h) / (2 * Math.tan((camera.fov * Math.PI) / 360) * range);
-      const margin = Math.max(22, Math.round(pixels) + 15);
+      const margin = Math.max(22, Math.round(item.disc || 0) + 15);
       const offsets = angled
         ? [-Math.min(h * 0.115, 85), 47, 0]
         : major || isStar
           ? [0, -26, 26]
-          : [margin, -margin, margin + 13, -margin - 13];
+          : [margin, -margin, margin + 14, -margin - 14, margin + 28, -margin - 28];
       let best;
-      for (const off of offsets) {
-        let cx = major || isStar ? x + (right ? 1 : -1) * (gap + labelWidth / 2) : x;
-        cx = Math.min(w - labelWidth / 2 - 4, Math.max(labelWidth / 2 + 4, cx));
-        const cy = y + off;
-        if (cy < 12 || cy > h - 13 || (angled && (cy < 65 || cy > h - 72))) continue;
-        if (
-          occupied.some(
-            (b) => Math.abs(cx - b.x) < (labelWidth + b.width) / 2 + 3 && Math.abs(cy - b.y) < 23,
+      for (const dx of planets ? [0, 38, -38, 68, -68] : [0]) {
+        for (const off of offsets) {
+          let cx = major || isStar ? x + (right ? 1 : -1) * (gap + labelWidth / 2) : x;
+          cx = Math.min(w - labelWidth / 2 - 4, Math.max(labelWidth / 2 + 4, cx + dx));
+          const cy = y + off;
+          if (cy < 12 || cy > h - 13 || (angled && (cy < 65 || cy > h - 72))) continue;
+          if (
+            planets &&
+            list.some(
+              (p) => p.inFront && p !== item &&
+                Math.abs(cx - p.x) < labelWidth / 2 + Math.max(p.disc, 8) &&
+                Math.abs(cy - p.y) < 12 + Math.max(p.disc, 8),
+            )
           )
-        )
-          continue;
-        if (
-          isStar &&
-          occupied.some((b) => Math.abs(x - b.x) < b.width / 2 + 9 && Math.abs(y - b.y) < 21)
-        )
-          continue;
-        if (
-          isStar &&
-          occupied.some((b) => Math.abs(cx - b.px) < labelWidth / 2 + 8 && Math.abs(cy - b.py) < 18)
-        )
-          continue;
-        if (isStar && occupied.some((b) => Math.hypot(x - b.px, y - b.py) < 33)) continue;
-        best = { x: cx, y: cy, width: labelWidth, px: x, py: y };
-        break;
+            continue;
+          if (
+            occupied.some(
+              (b) => Math.abs(cx - b.x) < (labelWidth + b.width) / 2 + 3 && Math.abs(cy - b.y) < 23,
+            )
+          )
+            continue;
+          if (
+            isStar &&
+            occupied.some((b) => Math.abs(x - b.x) < b.width / 2 + 9 && Math.abs(y - b.y) < 21)
+          )
+            continue;
+          if (
+            isStar &&
+            occupied.some((b) => Math.abs(cx - b.px) < labelWidth / 2 + 8 && Math.abs(cy - b.py) < 18)
+          )
+            continue;
+          if (isStar && occupied.some((b) => Math.hypot(x - b.px, y - b.py) < 33)) continue;
+          best = { x: cx, y: cy, width: labelWidth, px: x, py: y };
+          break;
+        }
+        if (best) break;
       }
       if (isStar && !best) {
         el.hidden = true;
@@ -150,6 +171,15 @@ export function createTargets(onSelect) {
       el.style.transform = 'translate3d(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px,0)';
       const span = el.lastElementChild;
       span.hidden = !best;
+      if (planets) {
+        const linked = best && (Math.abs(best.x - x) > 6 || Math.abs(best.y - y) > margin + 4);
+        el.classList.toggle('offset', !!linked);
+        if (linked) {
+          el.style.setProperty('--angle', Math.atan2(best.y - y, best.x - x) + 'rad');
+          el.style.setProperty('--leader', Math.hypot(best.x - x, best.y - y) - 12 + 'px');
+          el.style.setProperty('--disc', item.disc + 2 + 'px');
+        }
+      }
       if (major) el.classList.toggle('linked', !!best && !!angled);
       if (best) {
         if (angled) leader(el, best.x - x, best.y - y, best.width);
@@ -216,6 +246,7 @@ export function createTargets(onSelect) {
         }
         if (!box) continue;
         const target = existing || { ...item, el: button(item) };
+        if (!existing) target.el.hidden = false;
         target.x = x;
         target.y = y;
         target.box = box;

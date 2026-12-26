@@ -1,0 +1,236 @@
+/* A dialog inside the scene has its own layout. Only the sidebars and
+   the main viewer respond to the workspace switch. */
+#preparing {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  z-index: 1;
+  color: #8fdee9;
+  letter-spacing: .12em;
+  pointer-events: none;
+}
+#viewport .tools { flex-shrink: 0; }
+#viewport [aria-busy="true"] { opacity: .72; cursor: progress; }
+#viewport { min-height: 0; }
+#scene .scene-label { overflow-wrap: anywhere; }
+#scene[data-view="overview"] #eyebrow { max-width: 100%; }
+@media (min-width:1051px) and (max-width:1150px) {
+  #scene[data-view=overview] #eyebrow { font-size: 13px; letter-spacing: .12em; margin-left: 8px; }
+}
+@media (max-width:1050px) {
+  header { padding-inline: 12px; gap: 9px; }
+  header .brand { gap: 7px; }
+  header .brand strong { font-size: 21px; }
+  header .brand svg { width: 28px; height: 28px; }
+  header #openLogbook { width: auto; }
+  header #openLogbook kbd, header #system span, header .help span { display: none; }
+  header #workspaceModes button { padding: 7px 10px; }
+  header :is(#openLogbook, #openLab, #openTour) {
+    padding-inline: 9px;
+    gap: 5px;
+    font-size: 13px;
+    white-space: nowrap;
+    justify-content: center;
+  }
+  header .help { padding: 6px; border: 0; }
+  main[data-workspace=research] { padding-left: var(--gap); }
+  main[data-workspace=research] .mobile-tabs [data-pane=camera],
+  main.exploring .mobile-tabs, main.exploring > aside.left { display: none; }
+  main.exploring #viewport:not(:fullscreen) { margin-inline: 0; flex: 1; height: auto; min-height: 400px; }
+  main.exploring #viewport:not(:fullscreen) #scene { flex: 1; height: auto; }
+  main[data-workspace=research] .right { overflow: visible; }
+  #viewport:not(:fullscreen) .status { min-height: 38px; height: auto; padding-block: 6px; }
+  .status output { flex: none; }
+  #viewport .status svg { flex: none; }
+  #viewport .status #handMonitor {
+    position: static; margin-left: 7px; padding: 0; flex: none; background: #092135;
+  }
+  #viewport .status #monitorToggle { padding: 5px 7px; }
+  #viewport .status #monitorToggle span { display: none; }
+}
+@media (max-width:760px) {
+  header { height: auto; padding: 7px 10px 10px; flex-wrap: wrap; gap: 7px; }
+  header .brand { order: -4; }
+  header .brand strong { font-size: clamp(17px,4.8vw,22px); letter-spacing: 1.4px; }
+  header .brand svg { width: 24px; height: 24px; }
+  header #workspaceModes { order: -3; margin-left: auto; }
+  header #workspaceModes button { padding: 7px clamp(6px,2vw,12px); font-size: 12px; }
+  header #system { order: -2; margin: 0; }
+  header .help { order: -1; }
+  header :is(#openLogbook, #openLab, #openTour) { width: calc((100% - 14px)/3); padding: 0 2px; }
+  header :is(#openLogbook, #openLab, #openTour) svg { width: 15px; }
+  main[data-workspace=research] { padding-left: 8px; }
+}
+@media (max-width:360px) {
+  header { padding-inline: 6px; gap: 5px; }
+  header .brand { gap: 4px; }
+  header .brand strong { transform: skew(-9deg); margin: 0; }
+  header #workspaceModes button { padding-inline: 5px; }
+  header :is(#openLogbook, #openLab, #openTour) { width: calc((100% - 10px)/3); font-size: 12px; }
+}
+
+/* Keep camera tools outside the star labels on narrow screens. */
+@media (max-width:660px) {
+  #viewport:has(#scene:is([data-view=overview],[data-view=sky])) .viewport-head {
+    position: static;
+    height: 43px;
+    padding: 0 9px;
+    background: #030c16;
+  }
+  #viewport:has(#scene:is([data-view=overview],[data-view=sky])) .tools { width: 100%; gap: 5px; }
+  #viewport:has(#scene:is([data-view=overview],[data-view=sky])) .journey { position: static; }
+  #viewport .tools #launchTheater { margin-left: auto; padding-inline: 9px; }
+  #viewport .tools #launchFlight { padding-inline: 8px; }
+  #viewport .tools :is(.tool,#launchFlight,#launchTheater) { height: 33px; min-height: 33px; }
+  #viewport .tools .tool { width: 33px; }
+  #viewport .viewport-head { padding-inline: 8px; gap: 5px; }
+  #trail > :not(:last-child):not(:nth-last-child(2)):not(:nth-last-child(3)) { display: none; }
+  #scene[data-view=overview] #skyEntry { top: 10px; right: 50px; height: 34px; padding-inline: 8px; }
+  #scene[data-view=overview] #browseSystems { top: 10px; right: 10px; width: 34px; height: 34px; }
+  #scene[data-view=overview] .scene-label { max-width: calc(100% - 132px); left: 12px; top: 12px; }
+  #scene[data-view=overview] #eyebrow { font-size: 11px; letter-spacing: .12em; }
+  #viewport #scene[data-view=sky] .scene-label { top: 11px; }
+  #scene[data-view=sky] #back { top: 10px; }
+  #scene[data-view=overview] .deep-controls {
+    top: auto;
+    bottom: 71px;
+    left: 10px;
+    display: flex;
+    gap: 5px;
+  }
+  #scene[data-view=overview] #deepSelect { position: absolute; bottom: 38px; left: 0; }
+  #scene[data-view=overview]:not(.approaching):not(:has(#navigator:not([hidden]))) #coverageToggle {
+    bottom: 71px; left: auto; right: 10px;
+  }
+  #scene[data-view=overview] :is(#deepToggle,#groupEntry,#coverageToggle) {
+    height: 33px; font-size: 12px; padding: 0 7px; gap: 5px;
+  }
+  #scene[data-view=overview]:not(.approaching):not(:has(#navigator:not([hidden]))) #coverageNote {
+    bottom: 110px; left: auto; right: 10px; max-width: calc(100% - 20px); font-size: 11px;
+  }
+  #scene[data-view=overview]:not(.approaching):not(:has(#navigator:not([hidden]))):has(#deepSelect:not([hidden])) #coverageNote {
+    max-width: calc(100% - 170px);
+  }
+  #scene[data-view=overview]:not(.approaching) #diskLocator.coverage { width: 78px; }
+  #scene[data-view=overview] #diskLocator { top: 55px; right: 12px; }
+  #scene #unlockRegion { top: 80px; left: 10px; max-width: calc(100% - 108px); }
+  #scene #unlockRegion span { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+  #scene #handMonitor { bottom: 158px; }
+  #scene #handMonitor canvas { width: 92px; }
+  #scene #handQuick { top: 36%; padding: 7px; }
+  #scene #bodyActions { top: 50px; right: 10px; gap: 4px; }
+  #bodyActions button { padding: 7px; font-size: 11px; }
+  #scene[data-view=solar] #observe, #scene[data-view=deep] #observe {
+    top: auto; bottom: 58px; right: 9px; left: auto; padding: 7px; font-size: 11px;
+  }
+  #scene[data-view=catalog] #observe { bottom: 71px; }
+  #scene[data-view=catalog] .scene-label { max-width: calc(100% - 125px); }
+  #scene #tourBar { width: calc(100% - 14px); padding: 9px; bottom: 54px; }
+  #scene #tourBar > div { flex-wrap: wrap; gap: 5px; }
+  #tourBar button { padding-inline: 7px; }
+  #scene:is([data-view=overview],[data-view=sky]) #tourBar { bottom: 112px; }
+  #scene .scene-label h1 { max-width: 60vw; }
+  #viewport #scene[data-view=overview] #subtitle { max-width: 100%; }
+}
+@media (max-width:370px) {
+  #scene[data-view=overview] #eyebrow { display: none; }
+  #viewport .tools #launchFlight svg { display: none; }
+  #viewport .tools .tool { width: 30px; }
+  #scene[data-view=overview] #deepToggle svg { display: none; }
+}
+
+@media (max-width:660px) {
+  #logbook .lb-head, #lab .lab-head { gap: 0; justify-content: space-between; padding-inline: 9px; }
+  #logbook .lb-head button, #lab .lab-head button {
+    font-size: 13px; white-space: nowrap; height: 45px; padding-inline: 3px;
+  }
+  #logbook .lb-head [data-page] svg, #lab .lab-head button:not(#labClose) svg { display: none; }
+  #logbook #openCatalogUpdate, #labClose { margin: 0; }
+  #logbook .lb-query { margin: 12px 10px 0; gap: 6px; }
+  #logbookSave { padding-inline: 7px; white-space: nowrap; }
+  #logbookSave svg, #logbook .lb-foot span + span { display: none; }
+  #logbook #personal { margin: 10px; }
+  #logbook .lb-tools, #logbook .lb-foot { padding: 6px 10px; height: auto; min-height: 36px; }
+  #logbookRows { margin: 0 6px 8px; padding: 0; height: min(350px, 86dvh - 222px); }
+  #logbook .lb-row { padding-inline: 4px; }
+  #logbook .lb-go { grid-template-columns: 66px minmax(0,1fr); gap: 1px 7px; }
+  #logbook .lb-go span { font-size: 11px; }
+  #logbook .lb-row .add-stop { padding-inline: 4px; margin-right: 2px; }
+  #logbook .lb-action { width: 30px; }
+  #logbook form { min-width: 0; gap: 5px; }
+  #logbook form button { white-space: nowrap; }
+  #lab .lab-searchbar { padding: 10px; gap: 6px; flex-wrap: wrap; }
+  #lab .lab-searchbar > div { flex: 1 0 100%; }
+  #labReset { margin-left: auto; }
+  #labChosen { padding: 0 10px 10px; flex-wrap: wrap; }
+  #labContent { margin-inline: 8px; overflow-x: auto; }
+  #lab .lab-table { min-width: 0; }
+  #lab .lab-table:has(th:nth-child(5)) { min-width: 458px; }
+  #lab .lab-table:has(th:nth-child(6)) { min-width: 550px; }
+  #lab .lab-table tr > :first-child { width: 74px; position: sticky; left: 0; background: #051823; }
+  #lab .lab-table th, #lab .lab-table td { font-size: 12px; padding: 4px; }
+  #lab .lab-table thead b { font-size: 12px; }
+  #lab .lab-credits { padding-inline: 12px; }
+  #tourMenu, #catalogDialog, #vantage, #observation { width: 94vw; padding: 14px; }
+  #tourMenu button[data-route] { gap: 10px; padding: 11px; }
+  #tourMenu .sound-settings { gap: 8px; }
+  #tourMenu small, #catalogDialog small { font-size: 10px; }
+  #catalogDialog #installers a { display: block; margin: 10px 0 0; }
+  #installers select { max-width: 100%; }
+  .pair { grid-template-columns: minmax(0,1fr); }
+  #vantage select { max-width: 95%; }
+}
+@media (max-width:760px) {
+  #labContent[data-page='orbit'] { grid-template-columns: 1fr; }
+  #lab .lab-orbit, #lab .lab-system { padding: 12px 11px 0; }
+  #lab .lab-orbit { border-right: 0; border-bottom: 1px solid var(--line); }
+  #lab .lab-system { --data-width: 68px; --label-width: 24%; }
+  #lab .lab-plot svg { height: clamp(147px, 52vw, 272px); }
+}
+@media (min-width:500px) and (max-width:1050px) and (max-height:520px) {
+  header { height: 49px; padding: 5px 9px 8px; gap: 6px; flex-wrap: nowrap; }
+  header .brand { gap: 5px; }
+  header .brand strong { font-size: 17px; transform: skew(-9deg); margin: 0; }
+  header #workspaceModes { margin-left: auto; }
+  header #workspaceModes button { padding: 6px; font-size: 12px; }
+  header #system { margin: 0 3px; }
+  #app main #viewport:not(:fullscreen):has(#scene[data-view=overview]) {
+    flex: none; height: max(263px, calc(100dvh - 49px)); min-height: 0;
+  }
+  #app main #viewport:not(:fullscreen) #scene[data-view=overview] { height: auto; flex: 1; min-height: 0; }
+  #viewport:not(:fullscreen) .status { min-height: 34px; padding-block: 3px; }
+  #scene[data-view=overview] .deep-controls { display: flex; top: auto; bottom: 78px; left: 12px; }
+  #scene[data-view=overview] #deepSelect { position: absolute; bottom: 38px; left: 0; }
+  #scene[data-view=overview]:not(.approaching):not(:has(#navigator:not([hidden]))) #coverageToggle {
+    bottom: 78px; right: 12px; left: auto;
+  }
+  #scene[data-view=overview]:not(.approaching):not(:has(#navigator:not([hidden]))) #coverageNote {
+    bottom: 115px; right: 12px; left: auto; max-width: 52%;
+  }
+  #scene[data-view=overview] #subtitle { display: none; }
+  #scene #navigator, #scene #skyDirectory { max-height: 100%; overflow: auto; }
+  #navigator #systemResults { flex: 1 0 80px; }
+}
+@media (min-width:500px) and (max-width:760px) and (max-height:520px) {
+  header :is(#openLogbook, #openLab, #openTour) {
+    width: 33px; flex: none; font-size: 0; gap: 0;
+  }
+  header :is(#openLogbook, #openLab, #openTour) svg { width: 17px; }
+  header #workspaceModes { order: 0; margin-left: 0; }
+  header #system { order: 1; }
+  header .help { order: 2; }
+  header #openLogbook { margin-left: auto; }
+  #viewport:has(#scene[data-view=overview]) .viewport-head {
+    position: absolute; top: 5px; right: 7px; width: auto; height: 35px; padding: 0; background: transparent;
+  }
+  #viewport:has(#scene[data-view=overview]) .tools { width: auto; }
+  #scene[data-view=overview] #browseSystems { top: 6px; right: calc(var(--toolSpan, 200px) + 12px); }
+  #scene[data-view=overview] #skyEntry { top: 6px; right: calc(var(--toolSpan, 200px) + 51px); }
+  #scene[data-view=overview] .scene-label { max-width: 130px; }
+  #scene[data-view=overview] #eyebrow, #scene[data-view=overview] #regionCoords { display: none; }
+  #scene[data-view=overview] .deep-controls,
+  #scene[data-view=overview]:not(.approaching):not(:has(#navigator:not([hidden]))) #coverageToggle {
+    bottom: 65px;
+  }
+}

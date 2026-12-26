@@ -1,13 +1,11 @@
-#launchFlight,.fl-actions button,#flight button {
+#flight button {
   min-height:34px;padding:0 13px;color:#d2f5ff;background:#071928de;border:1px solid #285267;
   font-size:13px;border-radius:5px;white-space:nowrap
 }
-#launchFlight{display:flex;align-items:center;gap:5px;color:#6cfaff;border-color:#168fa8}
-#launchFlight svg{width:16px;height:16px}
 #flight {width:100vw;max-width:none;height:100dvh;max-height:none;margin:0;overflow:hidden;
   border:0;border-radius:0;background:#010610;color:#e6f9ff;user-select:none}
 #flight canvas{display:block;position:absolute;inset:0;width:100%;height:100%;cursor:crosshair;touch-action:none}
-#flight button:hover,#launchFlight:hover{border-color:#4ef4ff;background:#11364a}
+#flight button:hover{border-color:#4ef4ff;background:#11364a}
 #flight button:disabled{opacity:.5}
 #flight small{display:block;font:12px var(--mono);letter-spacing:.19em;color:#52eff9}
 .fl-top,.fl-bottom,#flight aside,#flightReadout {
@@ -25,7 +23,7 @@
   clip-path:polygon(0 0,100% 0,100% 94%,93% 100%,0 100%)}
 #flName{font:600 21px var(--display);letter-spacing:.04em;overflow-wrap:anywhere;margin:14px 0}
 #flStats,#flightReadout{font:13px/2 var(--mono);white-space:pre-line;color:#bedcef}
-#flightReadout{left:0;top:104px;right:auto;padding-top:6px;pointer-events:none;text-shadow:0 1px 6px black}
+#flightReadout{left:0;top:104px;right:auto;padding-top:6px;pointer-events:none;text-shadow:0 1px 3px #010510,0 0 6px #010510}
 #flStats{border-left:2px solid #2a7180;padding-left:12px}
 .fl-actions{margin-top:18px}
 #flight #flGo,#flight #flSample{color:#83f6ff;border-color:#298ea8}
@@ -37,4 +35,64 @@
 #flightMark,#flPointer{position:absolute;pointer-events:none;transform:translate(-50%,-50%);border-radius:50%}
 #flightMark{width:42px;height:42px;border:1px solid #ffe59c;box-shadow:0 0 0 5px #fac37224,0 0 26px #ed964155}
 #flightMark:after{content:'';position:absolute;inset:-12px;border:2px dashed #f4bc6788;border-radius:50%}
+
+#flDetails { display: none; }
+#flight :is(.fl-top, .fl-bottom) { pointer-events: none; }
+#flight :is(form,button) { pointer-events: auto; }
+#flight aside { max-height: calc(100dvh - 235px); overflow: auto; scrollbar-width: thin; }
+#flight canvas:focus-visible { outline: 1px solid #68eaff99; outline-offset: -2px; }
+@media (max-width:900px), (max-height:575px) {
+  #flight .fl-top { padding: 12px; gap: 8px; }
+  .fl-top strong { font-size: 18px; margin-top: 1px; white-space: nowrap; }
+  #flight small { font-size: 10px; letter-spacing: .12em; }
+  #flight button { padding-inline: 9px; }
+  #flightReadout { top: 70px; padding: 0 14px; font-size: 12px; }
+  #flight .fl-bottom { padding: 10px 12px; }
+  #flight .fl-bottom span { display: none; }
+  #flight .fl-bottom .fl-actions { margin: 9px 0 0; gap: 5px; }
+  #flight aside {
+    display: grid; grid-template-columns: minmax(0,1fr) auto;
+    gap: 6px 10px; align-items: center;
+    width: 248px; padding: 12px; top: auto; bottom: 88px;
+    right: 12px; transform: none; max-height: calc(100dvh - 170px);
+    clip-path: none; border-radius: 7px; background: #031421ed;
+  }
+  #flDetails { display: flex; grid-area: 1 / 2 / span 2; }
+  #flName { font-size: 17px; margin: 0; grid-column: 1; }
+  #flStats { grid-column: 1/-1; font-size: 12px; line-height: 1.65; }
+  #flDetails[aria-expanded=false] + #flStats { display: none; }
+  #flight aside .fl-actions { grid-column: 1/-1; margin-top: 0; }
+  #flight aside .fl-actions button { flex: 1; }
+}
+@media (max-width:660px) {
+  #flight .fl-top { display: grid; grid-template-columns: 1fr auto; }
+  #flight .fl-top > div { display: flex; align-items: baseline; gap: 8px; }
+  #flight .fl-top small { order: 1; }
+  #flight form { grid-column: 1/-1; grid-row: 2; width: 100%; }
+  #flight form input { flex: 1; min-width: 0; max-width: none; height: 36px; }
+  #flightReadout { top: 100px; left: 0; right: 0; font-size: 11px; line-height: 1.7; }
+  #flight aside {
+    left: 10px; right: 10px; bottom: 92px; width: auto;
+    padding: 9px 11px; max-height: calc(100dvh - 200px);
+  }
+  #flight button { font-size: 12px; padding-inline: 6px; }
+  #flightLoad { font-size: 11px; min-height: 16px; }
+  #flight .fl-bottom .fl-actions { width: 100%; }
+  #flight .fl-bottom .fl-actions button { flex: 1; }
+  #flight .fl-bottom:has(#flRetry:not([hidden])) #flSample { display: none; }
+}
+@media (max-width:365px) {
+  #flight .fl-top small { display: none; }
+}
+@media (max-height:480px) and (min-width:495px) {
+  #flight .fl-top { display: flex; }
+  #flight .fl-top small { display: none; }
+  #flight form { width: auto; }
+  #flight form input { width: clamp(135px,35vw,270px); }
+  #flight aside { left: auto; bottom: 16px; width: 216px; max-height: calc(100dvh - 96px); }
+  #flight .fl-bottom { max-width: calc(100% - 237px); }
+  #flight .fl-bottom button { padding-inline: 6px; font-size: 12px; }
+  #flight .fl-bottom:has(#flRetry:not([hidden])) #flSample { display: none; }
+  #flightReadout { top: 65px; max-width: calc(100% - 230px); font-size: 11px; }
+}
 #flPointer{z-index:9;width:36px;height:36px;background:conic-gradient(#ffce6e var(--part),#3fe5f8aa 0);mask:radial-gradient(transparent 54%,black 55%)}

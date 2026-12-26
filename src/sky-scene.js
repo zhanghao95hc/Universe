@@ -48,9 +48,9 @@ function milkyBand() {
 // Apparent magnitudes are reconstructed from the packed absolute magnitudes.
 function field(buffer) {
   const data = new DataView(buffer);
-  const xyz = [],
-    rgb = [],
-    sizes = [];
+  const xyz = new Float32Array(STAR_COUNT * 3),
+    rgb = new Float32Array(STAR_COUNT * 3),
+    sizes = new Float32Array(STAR_COUNT);
   for (let i = 0; i < STAR_COUNT; i++) {
     const j = i * 14,
       x = data.getFloat32(j, true),
@@ -59,10 +59,12 @@ function field(buffer) {
     const r = Math.hypot(x, y, z);
     const mag = data.getUint8(j + 13) / 8 - 10 + 5 * Math.log10(r) - 5;
     const bv = data.getUint8(j + 12);
-    xyz.push(x, z, -y);
+    xyz[i*3] = x;
+    xyz[i*3+1] = z;
+    xyz[i*3+2] = -y;
     const c = tint(bv === 255 ? 0.3 : (bv - 40) / 100);
-    rgb.push(...c);
-    sizes.push(Math.max(0.46, Math.min(4.3, (11 - mag) * 0.39)));
+    rgb.set(c, i*3);
+    sizes[i] = Math.max(0.46, Math.min(4.3, (11 - mag) * 0.39));
   }
   return lights(xyz, rgb, sizes, true);
 }
@@ -74,9 +76,10 @@ function tint(bv) {
 }
 function lights(xyz, rgb, sizes, background = false) {
   const geo = new T.BufferGeometry();
-  geo.setAttribute('position', new T.Float32BufferAttribute(xyz, 3));
-  geo.setAttribute('color', new T.Float32BufferAttribute(rgb, 3));
-  geo.setAttribute('radius', new T.Float32BufferAttribute(sizes, 1));
+  const Attribute = background ? T.BufferAttribute : T.Float32BufferAttribute;
+  geo.setAttribute('position', new Attribute(xyz, 3));
+  geo.setAttribute('color', new Attribute(rgb, 3));
+  geo.setAttribute('radius', new Attribute(sizes, 1));
   const material = new T.ShaderMaterial({
     uniforms: { dpr: { value: 1 }, power: { value: 1 } },
     vertexColors: true,

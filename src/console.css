@@ -153,6 +153,28 @@ footer .status {
   padding: 0;
   color: #b7cfe0;
 }
+/* Only the launchers are part of the map. Each full-screen view brings
+   its own stylesheet when the corresponding module is first requested. */
+#launchFlight, #launchTheater {
+  min-height: 34px;
+  border: 1px solid #168fa8;
+  border-radius: 5px;
+  padding: 0 13px;
+  font-size: 13px;
+  white-space: nowrap;
+  color: #6cfaff;
+  background: #071928de;
+}
+#launchFlight { display: flex; align-items: center; gap: 5px; }
+#launchFlight svg { width: 16px; height: 16px; }
+#launchFlight:hover { border-color: #4ef4ff; background: #11364a; }
+#launchTheater {
+  padding-inline: 10px;
+  color: #d6c9ff;
+  border-color: #7b66ad;
+  background: #221940bf;
+}
+#launchTheater:hover { color: #80fdff; border-color: #4ae1f9; background: #123e53; }
 footer .status > div {
   gap: 13px;
 }
@@ -344,7 +366,7 @@ footer > div:nth-child(2) {
     0 16px 70px #000a;
 }
 @media (min-width: 1051px) {
-  aside {
+  main > aside {
     position: relative;
     z-index: 1;
   }

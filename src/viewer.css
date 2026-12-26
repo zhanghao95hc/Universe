@@ -359,7 +359,21 @@
   width: 28px;
   border-radius: 50%;
   border: 1px solid transparent;
+  pointer-events: none;
 }
+.target.planet.offset::before {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  left: 11px;
+  top: 11px;
+  width: var(--leader);
+  height: 1px;
+  transform-origin: left;
+  transform: rotate(var(--angle));
+  background: linear-gradient(to right, transparent var(--disc), #9bddffa1 var(--disc));
+}
+.target.planet span { background: #02091688; }
 .target.catalog-star i,
 .target.pin i {
   border-color: #84dfeeaa;

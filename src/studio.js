@@ -35,8 +35,6 @@ import { createPoster } from './poster.js';
 import { createLab } from './lab.js';
 import { createCatalogDialog } from './catalog-dialog.js';
 import { createDeck } from './hand-deck.js';
-import {mountTheater} from './theater.js';
-import {mountFlight} from './flight.js';
 import { makeJourney, readDisplay, restoreDisplay, cluster } from './journey.js';
 import { createTours } from './tours.js';
 import { createTimeline } from './timeline.js';
@@ -151,7 +149,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
   const ray = new T.Raycaster(),
     cursor = new T.Vector2(),
     offset = new T.Vector3();
-  let galaxy,
+  let warming, galaxy,
     solar,
     model,
     mode = 'overview',
@@ -193,16 +191,51 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     host.style.setProperty('--toolSpan',Math.ceil(tools.getBoundingClientRect().width)+'px');
   });
   toolSize.observe(tools);
-  const free=mountFlight($('viewport'),{
-    catalog:()=>atlas, current:()=>system,
-    onStart(){ tours.pause(); cancelAim(); },
-    enter(id){navigate({mode:'solar',system:id==='solar'?null:id});},
-    close:resetTiming,
-  });
-  const theater=mountTheater($('viewport'),{
-    enter(){navigate({mode:'overview'});},
-    onStart(){tours.pause();cancelAim();}, close:resetTiming,
-  });
+  // Keep the optional renderers, their shaders and event listeners out of
+  // the initial map. Only the latest requested view may open after a load.
+  let free, theater, entryRequest = 0;
+  const modalOptions = {
+    onStart() { tours.pause(); cancelAim(); },
+    close: resetTiming,
+  };
+  async function openExhibit(button, page) {
+    const request = ++entryRequest;
+    const stale = () => destroyed || request !== entryRequest || document.querySelector('dialog[open]');
+    button.setAttribute('aria-busy', 'true');
+    try {
+      if (page === 'flight') {
+        if (!free) {
+          const { mountFlight } = await import('./flight.js');
+          if (stale()) return;
+          free = mountFlight($('viewport'), {
+            ...modalOptions, catalog: () => atlas, current: () => system,
+            enter(id) { navigate({ mode:'solar', system:id === 'solar' ? null : id }); },
+          });
+        }
+        free.open();
+      } else {
+        if (!theater) {
+          const { mountTheater } = await import('./theater.js');
+          if (stale()) return;
+          theater = mountTheater($('viewport'), {
+            ...modalOptions, enter() { navigate({ mode:'overview' }); },
+          });
+        }
+        theater.open(page);
+      }
+    } catch (error) {
+      if (!destroyed) {
+        console.warn('无法打开三维视图', error);
+        notify('视图加载失败，请重试或重新加载页面');
+      }
+    } finally {
+      button.removeAttribute('aria-busy');
+    }
+  }
+  for (const [id, page] of [['launchFlight','flight'],['launchTheater',0],['groupEntry',3]]) {
+    const button = $(id);
+    button.onclick = () => openExhibit(button, page);
+  }
   let neighbors=[];
   const visits = makeJourney();
   function syncVisits() {
@@ -311,8 +344,9 @@ export function createStudio({ onView, report, notify, cancelAim }) {
       : headings[mode][2];
   function catalogChange({ state }) {
     catalogState = state;
-    $('catalog').disabled = state !== 'ready';
-    if (state === 'error') notify('星表读取失败，可重新选择银河系星图重试');
+    $('catalog').disabled = state === 'loading';
+    $('catalog').textContent = state === 'error' ? '重试星表' : '近邻星表';
+    if (state === 'error') notify('近邻星表读取失败，请在显示控制中点「重试星表」');
     if (mode === 'catalog' && !focus) $('subtitle').textContent = reading();
     invalidate();
   }
@@ -437,7 +471,6 @@ export function createStudio({ onView, report, notify, cancelAim }) {
       sky = await skyRequest;
       if (destroyed) return sky.dispose();
       if (starBuffer) sky.load(starBuffer);
-      starBuffer = null;
       if (atlas) sky.link(atlas.all);
       if (skyPending) setView('sky');
     } catch (error) {
@@ -587,16 +620,28 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     disposeMode((isMap() || mode === 'solar' || mode === 'sky' || mode === 'deep') && catalogState !== 'error');
     if (isMap() && !galaxy) {
       galaxy = createGalaxy({
-        invalidate, onCatalog: catalogChange,
+        invalidate, onCatalog: catalogChange, starBuffer,
         onStars(buffer) {
-          if (!sky) starBuffer = buffer;
-          else sky.load(buffer);
+          if (buffer !== starBuffer) sky?.load(buffer);
+          starBuffer = buffer;
         },
       });
       scene.add(galaxy.group);
       galaxy.gaia.enable(instruments.gaiaOn());
-      // Include the initially hidden detail shaders before the first zoom.
-      renderer.compile(galaxy.group, eye, scene);
+      // Let Chrome compile the disk and hidden detail shaders while the shell
+      // paints. A later scene change must not wait on an old galaxy.
+      const pending = warming = galaxy;
+      renderer.compileAsync(galaxy.group, eye, scene).catch(error => {
+        console.warn('预编译不可用，改为绘制时编译', error);
+      }).finally(() => {
+        if (warming === pending) {
+          warming = null;
+          invalidate();
+          // Submit the initial drawing as soon as the program is ready,
+          // before queued catalogue processing can occupy another frame.
+          if (!destroyed && !lastDraw && galaxy === pending && isMap()) render(performance.now());
+        }
+      });
     }
     if (galaxy) galaxy.group.visible = isMap();
     if (next === 'solar') {
@@ -1542,10 +1587,12 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     invalidate();
   }
   function render(now) {
-    if (halted || document.hidden || free.active() || theater.active()) return;
+    if (halted || document.hidden || free?.active() || theater?.active()) return;
+    if (warming && warming === galaxy && isMap()) return;
+    if (!$('preparing').hidden) $('preparing').hidden = true;
     const before = !!flight;
-    const aiming =
-      locked || targets.hovered() || explorer.isOpen() || !!document.querySelector('dialog[open]');
+    const covered = explorer.isOpen() || !!document.querySelector('dialog[open]');
+    const aiming = locked || targets.hovered() || covered;
     const moving = solar && $('playing').checked && !aiming && (!focus || isGroup()) && !flight && !passage;
     const delta = clock.tick(now, moving);
     const auto = $('autoRotate').checked && !aiming;
@@ -1604,9 +1651,12 @@ export function createStudio({ onView, report, notify, cancelAim }) {
       eye.updateMatrixWorld();
       displayRegion(pointing, now);
     }
-    const twinkle = overview && motion.value < 12 && !reduce.matches;
+    // Leave a still frame behind dialogs. Changes to the view and captures
+    // still invalidate it, even with the background effects paused.
+    const ambient = !reduce.matches && !covered;
+    const twinkle = overview && motion.value < 12 && ambient;
     elapsed += delta;
-    const surface = solar && !reduce.matches && !$('wireframe').checked;
+    const surface = solar && ambient && !$('wireframe').checked;
     if (surface && !dirty && !moving && now-lastDraw >= 50) {
       lastDraw = now;
       solar.animate?.(elapsed);
@@ -1729,14 +1779,12 @@ export function createStudio({ onView, report, notify, cancelAim }) {
   });
   document.addEventListener('visibilitychange', resetTiming);
   const observer = new ResizeObserver(resize);
-  resize();
-  observer.observe(host);
-  setView('overview');
   async function requestAtlas() {
     $('systemsLink').disabled = true;
     $('systemsLink').querySelector('span').textContent = '加载行星系统…';
     try {
       const data = await loadExoplanets();
+      await globalThis.scheduler?.yield?.();
       if (destroyed) return;
       atlas = buildAtlas(data);
       atlasState = 'ready';
@@ -1767,15 +1815,24 @@ export function createStudio({ onView, report, notify, cancelAim }) {
       $('systemsLink').onclick = requestAtlas;
     }
   }
+  // Start the archive request before building the disk. Submit the shader
+  // work before the first layout read so the GPU can prepare in parallel.
   requestAtlas();
+  setView('overview');
+  resize();
+  observer.observe(host);
   renderer.setAnimationLoop(now=>{
     render(now);
     if(!halted && !document.hidden && lastDraw===now)recording.frame(now);
   });
   return {
-    flightInput:(modal,event)=>free.hand(modal,event)||theater.hand(modal,event),
+    flightInput:(modal,event)=>free?.hand(modal,event)||theater?.hand(modal,event),
     dialogPoint:deck.point,
     setView(...args) {
+      if (args[0] === 'catalog' && catalogState === 'error' && galaxy) {
+        galaxy.retryCatalog();
+        return;
+      }
       remember();
       $('wireframe').checked = $('autoRotate').checked = false;
       $('labels').checked = true;
@@ -1815,7 +1872,7 @@ export function createStudio({ onView, report, notify, cancelAim }) {
     dispose() {
       destroyed = true;
       document.removeEventListener('visibilitychange', resetTiming);
-      toolSize.disconnect();theater.dispose();free.dispose();deck.dispose();
+      toolSize.disconnect();theater?.dispose();free?.dispose();deck.dispose();
       quality.dispose();
       logbook.dispose();
       timeline.dispose();

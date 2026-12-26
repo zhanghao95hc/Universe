@@ -40,9 +40,13 @@ function fields(row, keys, references, extra) {
   }
   if (row.limits != null) {
     required(record(row.limits));
-    for (const [k,v] of Object.entries(row.limits)) required(keys.includes(k) && (v===1 || v===-1));
+    for (const k of Object.keys(row.limits)) {
+      const v = row.limits[k];
+      required(keys.includes(k) && (v===1 || v===-1));
+    }
   }
-  for (const [k,i] of Object.entries(row.refs)) {
+  for (const k of Object.keys(row.refs)) {
+    const i = row.refs[k];
     required((keys.includes(k) || k==='discovery') && Number.isInteger(i) && i>=0 && i<references.length);
   }
   for (const k of ['dist','period','au','mass','radius']) required(row[k] == null || row[k] > 0);

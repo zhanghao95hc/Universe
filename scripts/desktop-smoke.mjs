@@ -7,6 +7,7 @@ import { preview } from 'vite';
 import { readFileSync } from 'node:fs';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { archiveURL } from '../src/catalog-store.js';
+import { verifyViewports } from './viewport-smoke.mjs';
 
 const server = await preview({ preview: { host: '127.0.0.1', port: 0 }, logLevel: 'error' });
 let browser, page, step='start';
@@ -66,6 +67,8 @@ try {
   await page.goto(server.resolvedUrls.local[0]);
   console.log(page.url(), await page.title());
   await wait('#systemsLink:enabled');
+  await wait('#targets .beacon:not([hidden])');
+  assert.ok(await el('#preparing').isHidden());
   assert.equal(await el('vite-error-overlay').count(),0);
   if(process.env.UNIVERSE_SHOTS) await page.screenshot({path:process.env.UNIVERSE_SHOTS+'/start.png'});
   assert.match(await page.title(), /Universe/);
@@ -122,7 +125,8 @@ try {
   await click('#groupEntry');
   await wait('#theater[data-drawn="3"]');
   assert.equal(await el('#lgPanel [data-galaxy]').count(),21);
-  await click('[data-galaxy="M31"]');
+  assert.equal(await el('#lgLabels i:not([hidden])').count(),21);
+  await click('#lgLabels [data-member="M31"]');
   await wait('#lgPanel[data-target=M31]');
   assert.match(await text('#lgPanel output'),/783 ± 25/);
   await click('#lgNext');
@@ -144,8 +148,19 @@ try {
   await click('#benchDouble');
   assert.match(await text('#benchValues'),/2.828 年/);
   assert.match(await text('#benchValues'),/0.250 倍/);
+  await click('#benchStep');
+  await page.waitForFunction(() => document.querySelector('#benchTime').textContent.includes('1.00 年'));
+  assert.equal(await text('#benchPhase'),'本圈 127.3°');
+  if(process.env.UNIVERSE_SHOTS)await page.screenshot({path:process.env.UNIVERSE_SHOTS+'/orbit-lab.png'});
+  await click('#benchDouble');
+  await click('#benchDouble');
+  assert.ok(await el('#benchDouble').isDisabled());
+  assert.ok(await el('[aria-label="增加轨道半径"]').isDisabled());
+  assert.match(await text('#benchValues'), /22.627 年/);
   await click('#benchEarth');
   assert.match(await text('#benchValues'),/1.000 年/);
+  assert.ok(await el('#benchGuide').isHidden());
+  await page.waitForFunction(() => document.querySelector('#benchTime').textContent.includes('0.00 年'));
   await click('#thQuiet');
   assert.ok(await el('#thDesc').isHidden());
   await click('#thReset');
@@ -155,6 +170,24 @@ try {
   await wait('#flight[open]');
   await el('#flSample:enabled').waitFor({timeout:60000});
   assert.match(await text('#flightLoad'),/1,089,594/);
+  const position = () => document.querySelector('#flightReadout').innerText.split('\n')[0];
+  const moved = old => document.querySelector('#flightReadout').innerText.split('\n')[0] !== old;
+  const home = await page.evaluate(position);
+  await page.mouse.move(620,450);
+  await page.mouse.wheel(0,-100);
+  await page.waitForFunction(moved,home);
+  const afterWheel = await page.evaluate(position);
+  await page.keyboard.down('w');
+  try {
+    await page.waitForFunction(moved,afterWheel);
+    // This second change must happen while the key is still down.
+    await page.waitForFunction(moved,await page.evaluate(position));
+  } finally { await page.keyboard.up('w'); }
+  await el('#flight input').fill('Kepler-16');
+  await el('#flight input').press('Enter');
+  await wait('#flight canvas:focus');
+  await page.keyboard.press('s');
+  assert.equal(await el('#flight input').inputValue(),'Kepler-16');
   await page.evaluate(()=>{
     document.getElementById('flightClose').click();
     document.getElementById('launchFlight').click();
@@ -164,6 +197,7 @@ try {
   await flightSearch.fill('138891824945655808');
   await flightSearch.press('Enter');
   await page.waitForFunction(()=>document.getElementById('flName').innerText.includes('138891824945655808'));
+  await wait('#flight canvas:focus');
   assert.match(await text('#flStats'),/未匹配/);
   await click('#flPrior');
   await click('#flSample');
@@ -519,6 +553,8 @@ try {
   await click('#systemsLink');
   await page.waitForFunction(() => document.getElementById('systemsLink').textContent.includes('系统目录'));
   assert.deepEqual(errors, []);
+  step = 'viewport checks';
+  await verifyViewports(browser, server.resolvedUrls.local[0], process.env.UNIVERSE_SHOTS);
   console.log('Desktop smoke passed · single hand worker, locked zoom, Gaia, flight, theater, local group, orbits, HZ, dates, vantage, photos, backup, WebM, PNG, lab, tours, installer verification and rollback');
 } catch (e) {
   if (page && !page.isClosed()) {

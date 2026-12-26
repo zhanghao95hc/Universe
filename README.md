@@ -4,7 +4,7 @@
 
 **[下载最新桌面版](https://github.com/zhanghao95hc/Universe/releases/latest)** · [选择 Windows 或 Mac 版本](#桌面版)
 
-> **main 开发版 4.0**　按 L 或在银河系总览点「本星系群」。在星系标记或右侧列表上点选、食指停留，靠近目标。选银河系后点「进入银河系」切回恒星系统星图。按 T 切换到「轨道实验」，可改变半径、质量和光度。下方下载仍指向已发布的正式版。
+> **main 开发版 4.0**　按 L 或在银河系总览点「本星系群」。点选星系标记或列表中的名称，或用食指停留，就能靠近目标。选银河系后点「进入银河系」切回恒星系统星图。按 T 打开天象剧场，选择「轨道实验」，可改变轨道半径、恒星质量和光度。下方下载仍指向已发布的正式版。
 
 > **3.3**　按 T 打开天象剧场，拖动或张掌旋转、滚轮或单手缩放，食指停留切换场景。可暂停、复位、隐藏说明。黑洞的弯曲光路和亮度差、脉冲星的磁场和光束、星云的气体和尘埃均为教学示意，无测量用途。物理背景参考 NASA [黑洞结构](https://science.nasa.gov/universe/black-holes/anatomy/)和[脉冲星](https://science.nasa.gov/mission/hubble/science/science-behind-the-discoveries/hubble-pulsars/)。恒星颗粒、黑子与行星大气细节为程序化表现。
 
@@ -80,6 +80,7 @@ npm run dev
 - `npm test` 运行 Node 自动化测试。
 - `npm run build` 将应用和本地资源打包到 `dist/`。部署时复制整个目录并挂载在站点根路径。
 - `npm run preview` 用本机服务器预览刚构建的版本。
+- `npm run test:desktop` 构建后用本机 Chrome 检查三维交互、星表故障重试、触屏布局、导入和导出。测试使用模拟视频输入，不会开启实体摄像头。可设置 `UNIVERSE_SHOTS` 指向已有目录保存截图。
 
 ## 从银河系进入一颗系外行星
 
@@ -181,6 +182,10 @@ npm run dev
 | 平移 | 鼠标右键或触屏双指拖动 | — |
 | 缩放 | 滚轮向光标位置放大，点选星区后可拖动刻度条连续缩放，也可点击刻度文字和加减按钮，支持触屏缩放 | + / − |
 | 复位 | 画面内的居中图标或「重置视角」 | R |
+| 搜索与收藏 | 顶栏的「搜索与收藏」 | Ctrl + K 或 ⌘ + K |
+| 系统目录与星座目录 | 点选查询结果，翻页浏览 | 在搜索框中按 ↑ / ↓ 选择、Page Up / Page Down 翻页、Enter 打开 |
+| 天象剧场 | 选择场景，拖动旋转、双指捏合缩放 | T 打开剧场，L 直达本星系群 |
+| 自由飞行 | 拖动转向，滚轮或双指捏合前进、后退 | G 进入，WASD 移动，空格停止 |
 | 拆解或组装 | 模型右上角按钮 | E |
 | 全屏 | 视图顶栏的全屏图标 | F |
 | 返回 | 顶部路径或返回按钮 | Esc，优先关闭弹窗或退出全屏 |
@@ -210,7 +215,8 @@ npm run dev
 安装依赖后，应用运行所需的手势模型、WASM、字体、贴图和星表都由项目自身提供。点击开启才请求视频和加载识别程序。应用不请求麦克风，不上传或保存摄像头视频。点击关闭或离开页面时释放媒体轨道。需要隐私时，请在切换标签页前先关闭摄像头。
 
 - 摄像头启动失败时，按预览区提示检查地址、浏览器权限和设备占用。点击「重新连接」重试。
-- 三维画面不可用时检查浏览器对 WebGL 2 和图形加速的支持。星表读取失败时可重新选择「银河系星图」重试。
+- 三维画面不可用时检查浏览器对 WebGL 2 和图形加速的支持。图形连接短暂中断时，恢复后会重绘当前画面。自由飞行会停止巡航，保留当前位置。
+- 近邻星表读取失败时，在「显示控制」中点「重试星表」。自由飞行的 Gaia 数据可单独「重新加载」，等待时仍可按已载入的行星系统名称导航。
 - 进入太阳系时会请求本地贴图。初次启动摄像头还会读取较大的模型及 WASM 文件。两者与首屏的 JavaScript 体积单独计算。
 
 ## 维护入口
@@ -219,7 +225,10 @@ npm run dev
 
 | 文件 | 职责 |
 | --- | --- |
-| `src/main.js`、`src/ui.js`、`src/style.css`、`src/console.css`、`src/viewer.css` | 控件、输入、操作指南、导航和响应式布局 |
+| `src/main.js`、`src/ui.js`、`src/style.css`、`src/console.css`、`src/viewer.css`、`src/responsive.css` | 控件、输入、操作指南、导航和响应式布局 |
+| `src/view-gestures.js`、`src/directory-navigation.js`、`src/render-recovery.js` | 视图触控、目录键盘导航和弹窗图形恢复 |
+| `src/theater.js`、`src/local-group.js`、`src/group-cloud.js`、`src/orbit-bench.js`、`src/orbit-scene.js` | 天象剧场、近邻星系示意、轨道实验与三维模型 |
+| `src/flight.js`、`src/flight-worker.js`、`src/flight-data.js` | 自由飞行、Gaia 星区后台解码、目标拾取和巡航 |
 | `src/studio.js`、`src/galactic-zoom.js`、`src/targets.js`、`src/navigation.js` | 三维场景、连续缩放、飞入及返回相机路径、动态标注、命中和停留确认 |
 | `src/camera.js`、`src/gestures.js`、`src/hand-settings.js` | 视频生命周期、手部识别、动作滤波和校准 |
 | `src/galaxy.js`、`src/galaxy-mist.js`、`src/galaxy-detail.js`、`src/stellar-data.js`、`src/named-stars.json` | 银河表现、局部星云与星团、坐标和命名星表 |
@@ -231,7 +240,7 @@ npm run dev
 | `src/catalog-dialog.js`、`src/catalog-store.js` | 系外行星星表检查、安装和恢复 |
 | `src/science-models.js`、`src/science-model-vehicles.js` | 天体内部结构和可拆探测设备 |
 | `src/models.js`、`src/model-lighting.js`、`src/parts.js`、`src/local-model.js` | 可拆模型、部件说明和本地 GLB 校验与加载 |
-| `tests/` | 手势、星表一致性、导航、行星、模型与资源释放测试 |
+| `tests/`、`scripts/desktop-smoke.mjs`、`scripts/viewport-smoke.mjs` | 单元测试、桌面交互、触控和多尺寸浏览器回归 |
 
 更新系外行星快照时，联网运行 `python scripts/pack-exoplanets.py`（Python 3.9+ 与 curl）。脚本分别下载参数和引用，对照独立行数及行星名称后再写入压缩包。应用平时读取本机快照，不需实时请求 NASA。更新后运行 `npm test` 和 `npm run build`，并核对本页快照数量。
 
@@ -239,7 +248,9 @@ npm run dev
 
 ## 本星系群和轨道实验
 
-- 三维星图含银河系和 20 个近邻星系。银经、银纬、日心距离和误差取自 [McConnachie 2012 表 2](https://arxiv.org/pdf/1204.1562)，使用论文快照。银河系中心沿用主视图比例。距离以 kpc 计，位置以太阳为原点，轴向与 Gaia 星图一致。近似同方向的目标可从右侧列表分别选择。显示中心位置使用距离中心值，沿视线的实际排序受测距误差影响。
+- 三维星图含银河系和 20 个近邻星系。银经、银纬、日心距离和误差取自 [McConnachie 2012 表 2](https://arxiv.org/pdf/1204.1562)，使用论文快照。银河系中心沿用主视图比例。距离以 kpc 计，位置以太阳为原点，轴向与 Gaia 星图一致。实心亮点标出星系中心，细线和空心圆连接错开的名称。狭窄窗口会省略部分名称，可从分页列表选择全部星系。沿视线的实际排序受测距误差影响。各星系的形状、大小、朝向和内部星点均为程序生成的示意。
 - 星系内部的星点、旋臂、直径、盘面倾角和背景均为示意。银河系可继续探索恒星和行星，其他星系暂提供整体形态和距离信息。
 - 轨道实验将行星看作绕恒星作圆周运动的质点。半径 a 用 AU、质量 M 和光度 L 以太阳为单位。[开普勒第三定律](https://science.nasa.gov/solar-system/orbits-and-keplers-laws/)给出周期近似 P = √(a³/M) 年，[平方反比关系](https://science.nasa.gov/learn/basics-of-space-flight/chapter6-1/)给出相对地球的辐照度 F = L/a²。实验允许独立改变质量和光度。示意图采用压缩距离，8 秒演示 1 年。
+
+可以先暂停，再依次点击「地球基准」「半径 ×2」「推进 1 年」。此时公转周期为 2.828 年，辐照度为地球的 0.250 倍，行星走过 127.3°。虚线保留 1 AU 的参照位置。「推进 1 年」会自动暂停，方便比较每一步的位置。
 - 发布工作流由版本标签触发。发布时使用与应用内更新一致的文件名生成四个下载链接、快速说明和 SHA-256 清单，普通 main 推送只运行桌面检查。

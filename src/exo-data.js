@@ -9,12 +9,15 @@ export async function decodeExoplanets(buffer) {
   const stream = new Blob([bytes]).stream();
   const content = await readLimited(compressed ? stream.pipeThrough(new DecompressionStream('gzip')) : stream, 32*1024*1024);
   const data = JSON.parse(new TextDecoder('utf-8',{ fatal: true }).decode(content));
+  // Give pending input a turn between parsing the archive and validating its
+  // thousands of rows. Nothing is exposed to the viewer until validation ends.
+  await globalThis.scheduler?.yield?.();
   validateSnapshot(data);
   function attachReferences(item) {
     item.limits ??= {};
     item.calculated = [];
-    for (const [field, index] of Object.entries(item.refs)) {
-      const citation = data.references[index];
+    for (const field of Object.keys(item.refs)) {
+      const citation = data.references[item.refs[field]];
       item.refs[field] = citation;
       if (citation.url.endsWith('/docs/pscp_calc.html')) item.calculated.push(field);
     }

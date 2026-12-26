@@ -142,21 +142,26 @@ export function fitDistance(radius, aspect, fov = 38) {
   return radius / Math.sin(Math.atan(Math.tan((fov * Math.PI) / 360) * Math.min(1, aspect)));
 }
 export function backgroundStars() {
-  const positions = [],
-    colors = [];
+  const count = 8200;
+  const positions = new Float32Array(3 * count);
+  const colors = new Float32Array(3 * count);
   let seed = 32751;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  for (let i = 0; i < 8200; i++) {
+  for (let i = 0; i < count; i++) {
     const y = rand() * 2 - 1,
       a = rand() * Math.PI * 2,
       r = Math.sqrt(1 - y * y);
-    positions.push(r * Math.cos(a) * 60, y * 60, r * Math.sin(a) * 60);
+    positions[3 * i] = r * Math.cos(a) * 60;
+    positions[3 * i + 1] = y * 60;
+    positions[3 * i + 2] = r * Math.sin(a) * 60;
     const light = 0.027 + 0.55 * rand() ** 5;
-    colors.push(light * 0.84, light, light * 1.42);
+    colors[3 * i] = light * 0.84;
+    colors[3 * i + 1] = light;
+    colors[3 * i + 2] = light * 1.42;
   }
   const g = new T.BufferGeometry();
-  g.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
-  g.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+  g.setAttribute('position', new T.BufferAttribute(positions, 3));
+  g.setAttribute('color', new T.BufferAttribute(colors, 3));
   const p = new T.Points(
     g,
     new T.PointsMaterial({

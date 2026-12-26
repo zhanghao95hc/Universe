@@ -86,6 +86,47 @@ test('catalogue view hides the synthetic Milky Way and releases GPU resources on
   assert.equal(galaxy.group.children.length, 0);
 });
 
+test('HYG retries a failed request once, coalesces clicks and reuses only validated data', async (t) => {
+  const failed = Promise.withResolvers();
+  const states = [];
+  let calls = 0, cached;
+  t.mock.method(globalThis, 'fetch', async () => ++calls === 1
+    ? new Response(null, { status: 503 }) : new Response(buffer));
+  const galaxy = createGalaxy({
+    onCatalog: ({ state }) => {
+      states.push(state);
+      if (state === 'error') failed.resolve();
+    },
+    onStars: data => { cached = data; },
+  });
+  await failed.promise;
+  assert.equal(cached, undefined);
+  await Promise.all([galaxy.retryCatalog(), galaxy.retryCatalog()]);
+  await galaxy.retryCatalog();
+  assert.deepEqual(states, ['loading', 'error', 'loading', 'ready']);
+  assert.equal(cached.byteLength, buffer.byteLength);
+  assert.equal(galaxy.group.children.filter(obj => obj.name === 'HYG 4.1').length, 1);
+  galaxy.dispose();
+  const restored = createGalaxy({ starBuffer: cached });
+  assert.ok(restored.group.getObjectByName('HYG 4.1'));
+  assert.equal(calls, 2);
+  restored.dispose();
+});
+
+test('a truncated HYG cache is discarded before a fresh download', async (t) => {
+  const states = [];
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(buffer));
+  const galaxy = createGalaxy({
+    starBuffer: buffer.slice(0, 30),
+    onCatalog: ({ state }) => states.push(state),
+  });
+  assert.deepEqual(states, ['loading', 'error']);
+  await galaxy.retryCatalog();
+  assert.deepEqual(states, ['loading', 'error', 'loading', 'ready']);
+  assert.equal(fetch.mock.callCount(), 1);
+  galaxy.dispose();
+});
+
 test('continuous zoom reveals fainter HYG bins and fades the disc without rebuilding buffers', async (t) => {
   t.mock.method(globalThis, 'fetch', async () => new Response(buffer));
   const ready = Promise.withResolvers();
@@ -280,6 +321,7 @@ test('switching away during a fetch suppresses late data and stale status change
   galaxy.dispose();
   resolve(new Response(buffer));
   await new Promise((resolve) => setImmediate(resolve));
+  await galaxy.retryCatalog();
   assert.deepEqual(history, ['loading']);
   assert.equal(galaxy.group.children.length, 0);
 });
